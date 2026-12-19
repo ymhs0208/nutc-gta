@@ -45,11 +45,11 @@ const load = (k, d) => {
   }
 };
 let toastUntil = 0;
-function toast(message, roomArrival = false) {
+function toast(message, roomArrival = false, hold = 2350) {
   $('toast').classList.toggle('roomArrival', roomArrival);
   $('toast').textContent = message;
   $('toast').classList.add('show');
-  toastUntil = performance.now() + 2350;
+  toastUntil = performance.now() + hold;
 }
 function boot() {
   const view = makeScene(world),
@@ -668,7 +668,12 @@ function boot() {
         toast(label);
         return;
       }
-      if (Math.abs(car.v) > 0.08) return toast('按住煞車，停穩後再立腳架');
+      if (Math.abs(car.v) > 0.08)
+        return toast(
+          '行駛中無法立腳架！請先按住 S／空白鍵（手機按煞車）停穩，再按 X 立腳架',
+          false,
+          5200
+        );
       if (car.z > 9.65 && car.z < 24.35) return toast('請先移到三民路兩側路邊');
       car.v = 0;
       auto.park();
@@ -695,9 +700,17 @@ function boot() {
       return;
     }
     if (state.driving) {
-      if (auto.type.id === 'scooter' && !auto.parked) return toast('先按煞車停穩，按 X 立腳架，再下車');
+      if (auto.type.id === 'scooter' && !auto.parked) {
+        return toast(
+          Math.abs(car.v) > 0.08
+            ? '行駛中無法下車！請先按住 S／空白鍵（手機按煞車）停穩，再按 X 立腳架，然後按 F 下車'
+            : '請先按 X 立腳架停穩，再按 F 下車',
+          false,
+          5200
+        );
+      }
       if (Math.abs(car.v) > 1.4) {
-        toast('請先煞車再下車');
+        toast('行駛中無法下車！請先按住 S／空白鍵（手機按煞車）停穩，再按 F 下車', false, 5200);
         return;
       }
       const c = Math.cos(car.yaw),
@@ -1309,6 +1322,21 @@ function boot() {
   };
   $('horn').onclick = actions.KeyE;
   $('garage').onclick = openGarage;
+  let briefing = false;
+  function closeBriefing() {
+    if (!briefing) return;
+    briefing = false;
+    $('startGuide').hidden = true;
+    world.focus({ preventScroll: true });
+  }
+  function openBriefing() {
+    briefing = true;
+    $('arrival').hidden = true;
+    $('startGuide').hidden = false;
+    const start = $('startPlay');
+    start.onclick = closeBriefing;
+    start.focus({ preventScroll: true });
+  }
   window.addEventListener('keydown', (e) => {
     if (suspended || e.metaKey || e.ctrlKey) return;
     if (e.altKey) {
@@ -1316,6 +1344,11 @@ function boot() {
         e.preventDefault();
         fullscreen();
       }
+      return;
+    }
+    if (briefing) {
+      e.preventDefault();
+      if (!e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) closeBriefing();
       return;
     }
     if ((e.target === $('find') || e.target instanceof HTMLTextAreaElement) && e.code !== 'Escape') return;
@@ -2062,7 +2095,8 @@ function boot() {
     if (target) travel(target.f, target.r, destination.startsWith('hall-'));
   } else if (/^walk-\d+$/.test(destination)) visit(stopsOnFoot[+destination.slice(5) - 1]);
   $('boot').remove();
-  if (!destination && !state.goal && !played) $('arrival').hidden = false;
+  if (!destination && !__TEST__) openBriefing();
+  else if (!destination && !state.goal && !played) $('arrival').hidden = false;
   if (__TEST__)
     window.inspectGame = {
       Raycaster: T.Raycaster,

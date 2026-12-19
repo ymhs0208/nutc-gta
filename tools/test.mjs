@@ -41,7 +41,14 @@ try {
   await p.keyboard.up('w');
   assert.ok(await p.evaluate(() => inspectGame.car.v > 1.4));
   await p.keyboard.press('f');
-  assert.ok(await p.evaluate(() => inspectGame.state.driving), 'Prevent exiting moving vehicle');
+  assert.ok(
+    await p.evaluate(() => inspectGame.state.driving && Math.abs(inspectGame.car.v) > 1.4),
+    'Prevent exiting moving vehicle'
+  );
+  assert.match(
+    await p.locator('#toast').textContent(),
+    /行駛中無法下車！請先按住 S／空白鍵（手機按煞車）停穩，再按 F 下車/
+  );
   await p.keyboard.down('Space');
   await p.waitForFunction(() => Math.abs(inspectGame.car.v) < 0.25);
   await p.keyboard.up('Space');

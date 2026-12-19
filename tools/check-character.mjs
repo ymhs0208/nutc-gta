@@ -93,6 +93,11 @@ try {
       await p.waitForURL(file('index.html'));
       await p.waitForFunction(() => document.querySelector('#world').height > 240, null, { timeout: 30000 });
       await p.locator(mobile ? '#enter' : '#ride').waitFor({ state: 'visible', timeout: 6000 });
+      if (await p.locator('#startGuide').isVisible()) {
+        if (mobile) await p.locator('#startPlay').tap();
+        else await p.keyboard.press('Enter');
+        await p.locator('#startGuide').waitFor({ state: 'hidden' });
+      }
       await shot('game');
       if (mobile) await p.locator('#enter').tap({ timeout: 6000 });
       else await p.keyboard.press('f');
