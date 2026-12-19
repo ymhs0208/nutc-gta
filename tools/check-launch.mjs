@@ -37,12 +37,38 @@ try {
       timeout: 90000,
     });
     await p.locator('#boot').waitFor({ state: 'detached' });
+    const guide = p.locator('#startGuide');
+    await guide.waitFor({ state: 'visible' });
+    const fit = await p.evaluate(() => {
+      const card = document.querySelector('#startGuide section');
+      const r = card.getBoundingClientRect();
+      return {
+        overflowX: document.documentElement.scrollWidth - innerWidth,
+        overflowY: document.documentElement.scrollHeight - innerHeight,
+        left: r.left,
+        top: r.top,
+        right: innerWidth - r.right,
+        bottom: innerHeight - r.bottom,
+        clipped: card.scrollHeight - card.clientHeight,
+      };
+    });
+    assert.ok(fit.overflowX <= 1 && fit.overflowY <= 1, JSON.stringify(fit));
+    assert.ok(
+      fit.left >= -0.5 && fit.top >= -0.5 && fit.right >= -0.5 && fit.bottom >= -0.5,
+      JSON.stringify(fit)
+    );
+    assert.ok(fit.clipped <= 1, JSON.stringify(fit));
+    assert.match(await guide.innerText(), /中科大學生/);
+    assert.match(await guide.innerText(), /開始體驗/);
+    if (mobile) await p.locator('#startPlay').tap();
+    else await p.keyboard.press('Space');
+    await guide.waitFor({ state: 'hidden' });
     await p.waitForTimeout(800);
     await free();
     assert.match(await p.locator('#location').textContent(), /正門/);
     assert.equal(await p.locator(mobile ? '#enter' : '#ride').isVisible(), true);
     await shot('gate');
-    // The very first input must move the player, without any menu or extra click.
+    // After the start card, the first movement input must move the player.
     const cd = await p.context().newCDPSession(p);
     if (mobile) {
       const r = await p.locator('#pad').boundingBox();
