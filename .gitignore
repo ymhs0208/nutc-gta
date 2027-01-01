@@ -3,7 +3,9 @@ node_modules/
 .rebuild/
 .DS_Store
 *.glb
+!assets/model.glb
 *.zip
 .wrangler
+dist/
 .dev.vars*
 !.dev.vars.example

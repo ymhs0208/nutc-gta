@@ -520,6 +520,12 @@ export function maps(mini, big) {
         f = clamp(d, min, W / 2 - r) / d;
       return [W / 2 + dx * f, H / 2 + dy * f];
     }
+    if (!indoor && s.clues)
+      for (const clue of s.clues) {
+        const [x, y] = fromEdge(clue, large ? 18 : 22, 48);
+        disk(x, y, large ? 11 : 13, clue.found ? '#278468' : '#1d4f8f', clue.color || '#ffe08a');
+        text(clue.found ? '✓' : clue.short, x, y + 1, large ? 14 : 15);
+      }
     if (!indoor && goal && (!large || custom || goal.fare)) {
       const [x, y] = fromEdge(goal, 80, 53);
       c.save();

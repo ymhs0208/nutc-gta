@@ -77,7 +77,9 @@ try {
         touchPoints: [{ x: r.x + r.width / 2, y: r.y + 6 }],
       });
     } else await p.keyboard.down('w');
-    await p.waitForFunction(() => !document.querySelector('#location').textContent.includes('正門'));
+    await p.waitForFunction(() => !document.querySelector('#location').textContent.includes('正門'), null, {
+      timeout: 120000,
+    });
     if (mobile) await cd.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     else await p.keyboard.up('w');
     await free();

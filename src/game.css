@@ -2533,3 +2533,134 @@ body:not(:has(#boot)) #keys > div { animation: settle 7s both; }
   font-size: 17px;
   touch-action: manipulation;
 }
+#clueHud {
+  position: absolute;
+  right: var(--pad);
+  top: calc(var(--pad) + 58px);
+  width: min(300px, calc(100vw - 2 * var(--pad)));
+  padding: 12px 12px 10px;
+  border-radius: 16px;
+  background: #0b1627e0;
+  box-shadow: 0 8px 24px #04101c66;
+  pointer-events: auto;
+  text-shadow: none;
+  line-height: 1.45;
+}
+#clueHud.unlocked {
+  outline: 2px solid #7ad7c7;
+}
+#clueHud.justUnlocked {
+  animation: clueUnlock 1.2s ease;
+}
+#clueHud.solved {
+  outline-color: #ffce36;
+}
+@keyframes clueUnlock {
+  0% { transform: scale(0.96); box-shadow: 0 0 0 0 #7ad7c788; }
+  40% { transform: scale(1.03); box-shadow: 0 0 0 12px #7ad7c700; }
+  100% { transform: scale(1); }
+}
+.clueTop {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.clueTop small {
+  color: #9ad7ff;
+  font-weight: 700;
+}
+#clueHint {
+  margin: 8px 0;
+  color: #eef4fb;
+  font-size: 13px;
+  font-weight: 600;
+}
+.clueActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.clueActions button,
+#clueChoices button,
+#clueInspectClose {
+  min-width: 72px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #1b3148;
+  font-size: 14px;
+  touch-action: manipulation;
+}
+#clueReset {
+  background: #3a2430;
+}
+#clueQuiz {
+  margin-top: 10px;
+}
+#cluePrompt {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+#clueChoices {
+  display: grid;
+  gap: 6px;
+}
+#clueChoices button {
+  text-align: left;
+  background: #16324a;
+}
+#clueError {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--pad) + 18px);
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #5a1d24f2;
+  color: #fff;
+  font-weight: 700;
+  pointer-events: auto;
+  text-align: center;
+}
+#clueInspect {
+  position: fixed;
+  inset: 0;
+  z-index: 36;
+  display: grid;
+  place-items: center;
+  background: #050d1ccc;
+  padding: 16px;
+}
+.clueInspectCard {
+  width: min(640px, 100%);
+  background: #102033;
+  border-radius: 16px;
+  padding: 12px;
+}
+.clueInspectCard canvas {
+  width: 100%;
+  height: min(52vh, 420px);
+  display: block;
+  background: #0a1522;
+  border-radius: 12px;
+  touch-action: none;
+}
+.clueInspectCard p {
+  margin: 8px 0 0;
+  color: #d5e2ef;
+}
+@media (pointer: coarse), (max-width: 700px) {
+  #clueHud {
+    left: var(--pad);
+    right: auto;
+    top: auto;
+    bottom: calc(var(--pad) + 168px);
+    width: min(280px, calc(100vw - 2 * var(--pad)));
+  }
+  #clueHint,
+  #cluePrompt {
+    font-size: 12px;
+  }
+}

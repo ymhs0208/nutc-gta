@@ -69,6 +69,27 @@
  </div>
  <div id="chrono" hidden></div>
  <div id="toast" role="status"></div>
+ <aside id="clueHud" aria-label="校園線索任務">
+  <div class="clueTop"><small id="clueStage">第 1 段・尋找線索</small><b>線索 <span id="clueCount">0</span>／3　分數 <span id="clueScore">0</span></b></div>
+  <p id="clueHint" role="status">先在校園裡找出 2 件不同線索，才能解鎖辨識題。</p>
+  <div class="clueActions">
+   <button type="button" id="clueNav">導航到最近線索</button>
+   <button type="button" id="clueLook">旋轉查看模型</button>
+   <button type="button" id="clueReset">重設任務</button>
+  </div>
+  <div id="clueQuiz" hidden>
+   <p id="cluePrompt"></p>
+   <div id="clueChoices"></div>
+  </div>
+ </aside>
+ <div id="clueError" role="alert" hidden></div>
+</div>
+<div id="clueInspect" hidden>
+ <div class="clueInspectCard">
+  <div class="head"><b>線索模型</b><button type="button" id="clueInspectClose" aria-label="關閉模型檢視">關閉</button></div>
+  <canvas id="clueInspectView" width="640" height="420" aria-label="可旋轉縮放的線索模型"></canvas>
+  <p>拖曳旋轉，滾輪或雙指縮放。</p>
+ </div>
 </div>
 <div id="dayHud" hidden>
  <div id="dayCard"><b id="dayTitle"></b><span id="dayDetail" role="status"></span></div>
@@ -183,8 +204,9 @@
   <small>NUTC　／　SANMIN</small>
   <h1 id="startTitle">三民校區</h1>
   <p>你是中科大學生，正站在校門前。</p>
-  <p>這一輪可以完成小澄「球隊補給」配送、五球挑戰或校園巡禮。</p>
-  <p>桌機用 WASD 移動、F 上下車；手機用虛擬搖桿與觸控鈕。</p>
+  <p>先找正門石柱、圖書館書冊、體育館籃球。不同線索滿 2 件，才解鎖辨識題。</p>
+  <p>題目依找到的線索改變。首次答對 +10 分；答錯或再答對不加分。</p>
+  <p>桌機 WASD／F，點線索收集，拖曳轉頭、滾輪縮放。手機用搖桿與觸控鈕。</p>
   <button type="button" class="main" id="startPlay">開始體驗</button>
  </section>
 </div>

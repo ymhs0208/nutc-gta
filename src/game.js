@@ -24,6 +24,7 @@ import { checkpoint, splitTime } from './lap.js';
 import { gardenRise, libraryPlan, buildings, initial, goals, circuit, bounds, roads } from './layout.js';
 import { navigator as createNav, distance, hit, maps, locationAt, cameraWalls } from './nav.js';
 import { audioEngine } from './audio.js';
+import { createCampusQuest } from './clues.js';
 
 const $ = (id) => document.getElementById(id),
   world = $('world');
@@ -483,6 +484,21 @@ function boot() {
     if (wasRacing || state.rideGoal) route();
   }
   reset();
+  const quest = createCampusQuest({
+    scene,
+    camera,
+    canvas: world,
+    gardenRise,
+    sound,
+    toast,
+    $,
+    getPlayer: () => active(),
+    onNavigate: (clue) => {
+      state.custom = { name: clue.name, x: clue.x, z: clue.z };
+      route();
+      toast('已導航至' + clue.place + '的' + clue.name);
+    },
+  });
   function raceStart() {
     life?.phone.jobs.cancel(true);
     auto.select('car');
@@ -818,7 +834,7 @@ function boot() {
     for (const id of ['pad', 'busPad']) $(id).firstElementChild.style.transform = '';
   }
   function snap() {
-    return { ...state, p: active(), car };
+    return { ...state, p: active(), car, clues: quest?.snapshot().markers };
   }
   const viewpoints = [
     ['三民路正門', initial.x, initial.z, initial.yaw, initial.pitch],
@@ -1474,6 +1490,7 @@ function boot() {
     }
     if (tap && life.bus.trip) life.bus.tap(e.clientX, e.clientY);
     else if (tap && !hidden) life.phone.tap(e.clientX, e.clientY);
+    if (tap && !state.paused) quest.pick(e.clientX, e.clientY);
     tap = false;
   });
   world.onlostpointercapture = () => (drag = null);
@@ -2055,6 +2072,7 @@ function boot() {
       } else indoorLight.intensity = 0;
       updatePeople(dt);
       life.update(dt, time);
+      quest.update(dt);
       if (!life.session.render()) {
         positionCamera(dt);
         updateHud(dt);
@@ -2130,6 +2148,7 @@ function boot() {
       route,
       carHits,
       auto,
+      quest,
     };
 }
 try {
