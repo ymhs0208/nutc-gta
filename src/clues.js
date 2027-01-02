@@ -9,8 +9,8 @@ export const CLUES = [
     short: 'A',
     name: '正門石柱',
     place: '三民路正門花園',
-    x: 7.4,
-    z: -13.8,
+    x: -3.4,
+    z: -10.4,
     color: '#7ad7c7',
   },
   {
@@ -32,6 +32,25 @@ export const CLUES = [
     color: '#ffb15a',
   },
 ];
+
+let shadowMap = null;
+
+function contactShadowMap() {
+  if (shadowMap) return shadowMap;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+  gradient.addColorStop(0, 'rgba(22, 32, 42, 0.34)');
+  gradient.addColorStop(0.52, 'rgba(22, 32, 42, 0.14)');
+  gradient.addColorStop(1, 'rgba(22, 32, 42, 0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  shadowMap = new T.CanvasTexture(canvas);
+  shadowMap.colorSpace = T.SRGBColorSpace;
+  return shadowMap;
+}
 
 const QUESTIONS = {
   'Clue_A,Clue_B': {
@@ -192,7 +211,14 @@ export function createCampusQuest({
     inspect: $('clueInspect'),
     inspectClose: $('clueInspectClose'),
     nav: $('clueNav'),
+    quizOpen: $('clueQuizOpen'),
+    quizModal: $('clueQuizModal'),
+    quizModalClose: $('clueQuizModalClose'),
+    quizModalPrompt: $('clueQuizModalPrompt'),
+    quizModalChoices: $('clueQuizModalChoices'),
+    quizModalFeedback: $('clueQuizModalFeedback'),
   };
+  let quizModalOpen = false;
 
   function snapshot() {
     return {
@@ -232,10 +258,20 @@ export function createCampusQuest({
     hud.panel.classList.toggle('unlocked', state.unlocked);
     hud.panel.classList.toggle('solved', state.solved);
     hud.quiz.hidden = !state.unlocked;
+    if (hud.quizOpen) hud.quizOpen.hidden = !state.unlocked;
+    if (!state.unlocked) quizModalOpen = false;
+    if (hud.quizModal) hud.quizModal.hidden = !quizModalOpen || !state.unlocked;
     if (state.unlocked) {
       const question = questionFor(state.collected);
       hud.prompt.textContent = question?.prompt ?? '';
       hud.choices.replaceChildren();
+      if (hud.quizModalPrompt) hud.quizModalPrompt.textContent = question?.prompt ?? '';
+      hud.quizModalChoices?.replaceChildren();
+      if (hud.quizModalFeedback) {
+        hud.quizModalFeedback.textContent = state.solved
+          ? '答對了，辨識挑戰完成。'
+          : '選出同時符合你找到的線索的配對。';
+      }
       for (const choice of question?.choices ?? []) {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -243,17 +279,24 @@ export function createCampusQuest({
         btn.textContent = choice.text;
         btn.addEventListener('click', () => submit(choice.id));
         hud.choices.append(btn);
+        if (hud.quizModalChoices) {
+          const modalBtn = btn.cloneNode(true);
+          modalBtn.addEventListener('click', () => submit(choice.id));
+          hud.quizModalChoices.append(modalBtn);
+        }
       }
     }
     for (const marker of markers) {
       const found = state.collected.includes(marker.id);
       marker.group.traverse((node) => {
-        if (node.isMesh && node.material && node !== marker.beam) {
+        if (node.isMesh && node.material && node !== marker.beam && node !== marker.ring) {
           node.material.transparent = found;
           node.material.opacity = found ? 0.55 : 1;
         }
       });
       marker.beam.visible = !found;
+      if (marker.ring) marker.ring.visible = !found;
+      if (marker.glow) marker.glow.visible = !found;
     }
   }
 
@@ -307,25 +350,73 @@ export function createCampusQuest({
     base.name = 'Base';
     const item = source[clue.id].clone(true);
     item.name = clue.id;
-    item.traverse((node) => {
-      if (node.isMesh) {
-        node.castShadow = true;
-        node.receiveShadow = true;
-        if (node.material) node.material = node.material.clone();
+    const polish = (node) => {
+      if (!node.isMesh) return;
+      node.castShadow = true;
+      node.receiveShadow = true;
+      if (!node.material) return;
+      node.material = node.material.clone();
+      if (node.material.map) {
+        node.material.map.anisotropy = 16;
+        node.material.map.colorSpace = T.SRGBColorSpace;
+        node.material.map.minFilter = T.LinearMipmapLinearFilter;
+        node.material.map.magFilter = T.LinearFilter;
+        node.material.map.generateMipmaps = true;
+        node.material.map.needsUpdate = true;
       }
-    });
+      if (node.material.normalMap) {
+        node.material.normalMap.colorSpace = T.NoColorSpace;
+        node.material.normalMap.anisotropy = 8;
+      }
+      if (node.material.transparent || node.material.alphaTest > 0) {
+        node.material.side = T.DoubleSide;
+        node.material.alphaTest = Math.max(node.material.alphaTest || 0, 0.35);
+        node.material.depthWrite = true;
+      }
+    };
+    base.traverse(polish);
+    item.traverse(polish);
+    item.position.set(0, 0.43, 0);
+    item.scale.setScalar(clue.id === 'Clue_B' ? 1.78 : clue.id === 'Clue_C' ? 1.42 : 1.02);
     group.add(base, item);
     group.position.set(clue.x, y, clue.z);
-    group.scale.setScalar(1.35);
-    const beam = new T.Mesh(
-      new T.CylinderGeometry(0.08, 0.18, 4.6, 8),
-      new T.MeshBasicMaterial({ color: clue.color, transparent: true, opacity: 0.38 })
+    group.scale.setScalar(1.28);
+    const shadow = new T.Mesh(
+      new T.CircleGeometry(1.62, 48),
+      new T.MeshBasicMaterial({
+        map: contactShadowMap(),
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+      })
     );
-    beam.position.y = 2.6;
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.012;
+    shadow.name = clue.id + '_shadow';
+    const ring = new T.Mesh(
+      new T.TorusGeometry(1.70, 0.026, 10, 72),
+      new T.MeshBasicMaterial({
+        color: clue.color,
+        transparent: true,
+        opacity: 0.30,
+        depthWrite: false,
+      })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.03;
+    ring.name = clue.id + '_ring';
+    const glow = new T.PointLight(clue.color, 0.42, 4.4, 2);
+    glow.position.set(0, 1.15, 0);
+    glow.name = clue.id + '_glow';
+    const beam = new T.Mesh(
+      new T.CylinderGeometry(0.028, 0.09, 2.8, 12),
+      new T.MeshBasicMaterial({ color: clue.color, transparent: true, opacity: 0.045 })
+    );
+    beam.position.y = 1.85;
     beam.name = clue.id + '_beam';
-    group.add(beam);
+    group.add(shadow, ring, glow, beam);
     root.add(group);
-    markers.push({ id: clue.id, group, item, beam, y });
+    markers.push({ id: clue.id, group, item, beam, ring, glow, y });
   }
 
   async function load() {
@@ -380,9 +471,13 @@ export function createCampusQuest({
     if (unlockFlash > 0) unlockFlash -= dt;
     for (const marker of markers) {
       const found = state.collected.includes(marker.id);
-      marker.item.rotation.y += dt * (found ? 0.25 : 0.8);
-      marker.item.position.y = found ? 0.12 : 0.18 + Math.sin(pulse * 2.2) * 0.08;
-      marker.beam.material.opacity = found ? 0 : 0.22 + Math.sin(pulse * 3) * 0.12;
+      marker.item.rotation.y = 0;
+      marker.item.position.set(0, 0.43, 0);
+      marker.beam.material.opacity = found ? 0 : 0.04 + Math.sin(pulse * 3) * 0.015;
+      if (marker.ring) {
+        marker.ring.material.opacity = found ? 0 : 0.26 + Math.sin(pulse * 3.2) * 0.05;
+        marker.ring.rotation.z += dt * 0.35;
+      }
     }
     const player = getPlayer();
     if (loaded && player) {
@@ -404,29 +499,126 @@ export function createCampusQuest({
     closeInspect();
     hud.inspect.hidden = false;
     const view = hud.inspect.querySelector('canvas');
-    const renderer = new T.WebGLRenderer({ canvas: view, antialias: true, alpha: true });
+    void view.offsetWidth;
+    const renderer = new T.WebGLRenderer({ canvas: view, antialias: true, alpha: false });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(view.clientWidth, view.clientHeight, false);
+    renderer.outputColorSpace = T.SRGBColorSpace;
+    renderer.toneMapping = T.NeutralToneMapping ?? T.NoToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
     const inspectScene = new T.Scene();
-    inspectScene.add(new T.HemisphereLight(0xf2f6ff, 0x243044, 1.2));
-    const lamp = new T.DirectionalLight(0xffffff, 1.4);
-    lamp.position.set(2, 4, 3);
-    inspectScene.add(lamp);
+    inspectScene.background = new T.Color(0xeef3f7);
+    inspectScene.add(new T.HemisphereLight(0xfffaf4, 0xd5dde4, 1.18));
+    const key = new T.DirectionalLight(0xfff6ea, 2.35);
+    key.position.set(3.4, 6.0, 4.4);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 0.4;
+    key.shadow.camera.far = 18;
+    key.shadow.camera.left = -4;
+    key.shadow.camera.right = 4;
+    key.shadow.camera.top = 4;
+    key.shadow.camera.bottom = -4;
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.02;
+    const fill = new T.DirectionalLight(0xf2f7ff, 1.05);
+    fill.position.set(-3.6, 2.8, 2.6);
+    const rim = new T.DirectionalLight(0xffffff, 0.92);
+    rim.position.set(0.2, 3.4, -3.8);
+    inspectScene.add(key, fill, rim);
+    const floor = new T.Mesh(
+      new T.CircleGeometry(5.4, 64),
+      new T.MeshStandardMaterial({ color: 0xd5dee6, roughness: 0.94, metalness: 0.0 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.002;
+    floor.receiveShadow = true;
+    inspectScene.add(floor);
     const clone = marker.group.clone(true);
     clone.position.set(0, 0, 0);
     clone.scale.setScalar(1);
     clone.traverse((node) => {
-      if (node.name?.endsWith('_beam')) node.visible = false;
+      if (/_(beam|ring|glow|shadow)$/.test(node.name || '')) node.visible = false;
+      if (node.isMesh) {
+        node.castShadow = true;
+        node.receiveShadow = true;
+      }
     });
     inspectScene.add(clone);
-    const inspectCamera = new T.PerspectiveCamera(45, view.clientWidth / Math.max(1, view.clientHeight), 0.1, 40);
-    inspectCamera.position.set(3.2, 2.2, 4.4);
+    clone.updateMatrixWorld(true);
+    const box = new T.Box3();
+    clone.traverse((node) => {
+      if (!node.isMesh || !node.visible) return;
+      if (/_(beam|ring|glow|shadow)$/.test(node.name || '')) return;
+      box.expandByObject(node);
+    });
+    const center = box.getCenter(new T.Vector3());
+    const sphere = box.getBoundingSphere(new T.Sphere());
+    const viewW = Math.max(1, view.clientWidth);
+    const viewH = Math.max(1, view.clientHeight);
+    renderer.setSize(viewW, viewH, false);
+    const aspect = viewW / viewH;
+    const inspectCamera = new T.PerspectiveCamera(32, aspect, 0.08, 80);
+    const views = {
+      Clue_A: new T.Vector3(0.26, 0.24, 0.94),
+      Clue_B: new T.Vector3(0.42, 0.50, 0.76),
+      Clue_C: new T.Vector3(0.40, 0.16, 0.90),
+    };
+    const dir = (views[marker.id] || views.Clue_A).clone().normalize();
+    const corners = [];
+    for (const x of [box.min.x, box.max.x]) {
+      for (const y of [box.min.y, box.max.y]) {
+        for (const z of [box.min.z, box.max.z]) corners.push(new T.Vector3(x, y, z));
+      }
+    }
+    let dist = Math.max(sphere.radius * 2.4, 1.2);
+    const target = center.clone();
+    for (let step = 0; step < 8; step += 1) {
+      inspectCamera.position.copy(target).add(dir.clone().multiplyScalar(dist));
+      inspectCamera.lookAt(target);
+      inspectCamera.updateMatrixWorld(true);
+      inspectCamera.updateProjectionMatrix();
+      let minX = 1;
+      let maxX = 0;
+      let minY = 1;
+      let maxY = 0;
+      for (const corner of corners) {
+        const projected = corner.clone().project(inspectCamera);
+        const sx = projected.x * 0.5 + 0.5;
+        const sy = projected.y * 0.5 + 0.5;
+        minX = Math.min(minX, sx);
+        maxX = Math.max(maxX, sx);
+        minY = Math.min(minY, sy);
+        maxY = Math.max(maxY, sy);
+      }
+      const span = Math.max(maxX - minX, maxY - minY, 1e-4);
+      dist *= span / 0.92;
+      const midX = (minX + maxX) * 0.5;
+      const midY = (minY + maxY) * 0.5;
+      const right = new T.Vector3().setFromMatrixColumn(inspectCamera.matrixWorld, 0);
+      const up = new T.Vector3().setFromMatrixColumn(inspectCamera.matrixWorld, 1);
+      const halfH = Math.tan((inspectCamera.fov * Math.PI) / 360) * dist;
+      const halfW = halfH * aspect;
+      target.add(right.multiplyScalar((midX - 0.5) * 2 * halfW));
+      target.add(up.multiplyScalar((midY - 0.5) * 2 * halfH));
+    }
+    inspectCamera.position.copy(target).add(dir.clone().multiplyScalar(dist));
+    inspectCamera.lookAt(target);
     const controls = new OrbitControls(inspectCamera, view);
     controls.enableDamping = true;
-    controls.target.set(0, 1.05, 0);
+    controls.target.copy(target);
     let active = true;
     function frame() {
       if (!active) return;
+      const nextW = Math.max(1, view.clientWidth);
+      const nextH = Math.max(1, view.clientHeight);
+      if (view.width !== Math.floor(nextW * renderer.getPixelRatio()) || view.height !== Math.floor(nextH * renderer.getPixelRatio())) {
+        renderer.setSize(nextW, nextH, false);
+        inspectCamera.aspect = nextW / nextH;
+        inspectCamera.updateProjectionMatrix();
+      }
       controls.update();
       renderer.render(inspectScene, inspectCamera);
       requestAnimationFrame(frame);
@@ -454,6 +646,14 @@ export function createCampusQuest({
   });
   hud.inspectClose?.addEventListener('click', closeInspect);
   $('clueLook')?.addEventListener('click', () => openInspect());
+  hud.quizOpen?.addEventListener('click', () => {
+    quizModalOpen = true;
+    render();
+  });
+  hud.quizModalClose?.addEventListener('click', () => {
+    quizModalOpen = false;
+    render();
+  });
 
   render();
   load();
@@ -468,6 +668,12 @@ export function createCampusQuest({
     update,
     load,
     openInspect,
+    openQuiz() {
+      if (!state.unlocked) return snapshot();
+      quizModalOpen = true;
+      render();
+      return snapshot();
+    },
     nearest,
     questionFor: () => questionFor(state.collected),
   };

@@ -18,7 +18,7 @@ python -m http.server 8000
 - **規則 2**　解鎖後首次答對加 10 分；答錯或再次答對都加 0 分。
 - **重設**　按「重設任務」後線索回到 0、分數回到 0，題目重新鎖定。
 - **操作**　桌機用 WASD 移動、F 上下車、拖曳轉頭、滾輪縮放、點線索收集。手機用左下搖桿與觸控鈕。左側任務卡可導航到最近線索、旋轉查看模型。
-- **載入失敗**　若 `assets/model.glb` 讀不到，畫面下方會顯示原因。
+- **載入失敗**　若 `assets/model.glb` 讀不到，畫面會顯示原因。
 
 重新產生模型：
 
@@ -26,7 +26,7 @@ python -m http.server 8000
 blender --background --python blender/build_clues.py
 ```
 
-這會寫入 `model.blend` 與 `assets/model.glb`。開發者自測：`npm run test:clues`。打包繳交 ZIP：`npm run zip`。
+這會寫入 `model.blend` 與 `assets/model.glb`。棚拍圖用 `blender --background model.blend --python blender/render_clues.py`，輸出在 `docs/renders/`。開發者自測：`npm run test:clues`。打包繳交 ZIP：`npm run zip`。
 
 ## 專案結構
 
@@ -35,6 +35,9 @@ blender --background --python blender/build_clues.py
 | `model.blend` | Blender 原始製作檔 |
 | `assets/model.glb` | 網頁載入的線索模型 |
 | `blender/build_clues.py` | 建立 Base、Clue_A、Clue_B、Clue_C 的 bpy 腳本 |
+| `blender/bake_labels.py` | 烘焙匾額、封面、石材、木材與籃球貼圖 |
+| `blender/render_clues.py` | 棚拍 hero 與各線索特寫 |
+| `docs/renders/` | 線索模型棚拍圖 |
 | `index.html` | 建置後的遊戲頁 |
 | `main.js` | 線索規則與模型載入的原始碼入口 |
 | `src/clues.js` | 兩段互動、GLTFLoader、計分與重設 |

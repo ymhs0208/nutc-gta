@@ -75,6 +75,7 @@
   <div class="clueActions">
    <button type="button" id="clueNav">導航到最近線索</button>
    <button type="button" id="clueLook">旋轉查看模型</button>
+   <button type="button" id="clueQuizOpen" hidden>作答辨識題</button>
    <button type="button" id="clueReset">重設任務</button>
   </div>
   <div id="clueQuiz" hidden>
@@ -83,6 +84,14 @@
   </div>
  </aside>
  <div id="clueError" role="alert" hidden></div>
+</div>
+<div id="clueQuizModal" hidden>
+ <div class="clueQuizCard" role="dialog" aria-labelledby="clueQuizModalTitle" aria-modal="true">
+  <div class="head"><b id="clueQuizModalTitle">第 2 段・辨識挑戰</b><button type="button" id="clueQuizModalClose" aria-label="關閉辨識題">關閉</button></div>
+  <p id="clueQuizModalPrompt"></p>
+  <div id="clueQuizModalChoices"></div>
+  <p id="clueQuizModalFeedback">選出同時符合你找到的線索的配對。</p>
+ </div>
 </div>
 <div id="clueInspect" hidden>
  <div class="clueInspectCard">

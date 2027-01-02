@@ -2621,8 +2621,9 @@ body:not(:has(#boot)) #keys > div { animation: settle 7s both; }
   background: #5a1d24f2;
   color: #fff;
   font-weight: 700;
-  pointer-events: auto;
+  pointer-events: none;
   text-align: center;
+  z-index: 4;
 }
 #clueInspect {
   position: fixed;
@@ -2630,26 +2631,89 @@ body:not(:has(#boot)) #keys > div { animation: settle 7s both; }
   z-index: 36;
   display: grid;
   place-items: center;
-  background: #050d1ccc;
+  background: #d7e4ee33;
   padding: 16px;
 }
 .clueInspectCard {
-  width: min(640px, 100%);
-  background: #102033;
+  width: min(980px, 94vw);
+  background: #f4f7faee;
+  color: #163044;
   border-radius: 16px;
   padding: 12px;
+  box-shadow: 0 18px 40px #04101833;
 }
 .clueInspectCard canvas {
   width: 100%;
-  height: min(52vh, 420px);
+  height: min(74vh, 740px);
   display: block;
-  background: #0a1522;
+  background: #e7eef3;
   border-radius: 12px;
   touch-action: none;
 }
+#clueQuizModal {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  background: #d7e4ee2e;
+  padding: 16px;
+}
+#clueQuizModal[hidden] {
+  display: none;
+}
+.clueQuizCard {
+  width: min(560px, 94vw);
+  background: #102033;
+  color: #eef4fb;
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 18px 40px #02080f88;
+}
+.clueQuizCard .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+#clueQuizModalPrompt {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+#clueQuizModalChoices {
+  display: grid;
+  gap: 8px;
+}
+#clueQuizModalChoices button,
+#clueQuizModalClose,
+#clueQuizOpen {
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #1b3148;
+  color: #f4f8fc;
+  font-size: 15px;
+  text-align: left;
+}
+#clueQuizModalFeedback {
+  margin: 12px 0 0;
+  color: #c9d7e6;
+  font-size: 13px;
+}
+.clueInspectCard .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  color: #163044;
+}
 .clueInspectCard p {
   margin: 8px 0 0;
-  color: #d5e2ef;
+  color: #3d5366;
 }
 @media (pointer: coarse), (max-width: 700px) {
   #clueHud {
@@ -2662,5 +2726,10 @@ body:not(:has(#boot)) #keys > div { animation: settle 7s both; }
   #clueHint,
   #cluePrompt {
     font-size: 12px;
+  }
+  #clueError {
+    top: calc(var(--pad) + 108px);
+    bottom: auto;
+    width: min(360px, calc(100vw - 2 * var(--pad)));
   }
 }
