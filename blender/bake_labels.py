@@ -127,9 +127,9 @@ def _value_noise(x, y, seed):
 
 
 def bake_stone(path, dark=False):
-    """Mottled limestone: irregular blotches and pits, without repeating waves."""
+    """Mottled gray granite: irregular blotches and pits, without repeating waves."""
     rng = random.Random(11 if not dark else 23)
-    base = (132, 122, 108) if dark else (226, 216, 196)
+    base = (50, 48, 45) if dark else (86, 84, 80)
     size = 512
     image = Image.new("RGB", (size, size), base)
     pix = image.load()
@@ -139,9 +139,10 @@ def bake_stone(path, dark=False):
             coarse = _value_noise(x / 38.0, y / 38.0, seed)
             mid = _value_noise(x / 14.0, y / 14.0, seed + 2.0)
             fine = _value_noise(x / 4.8, y / 4.8, seed + 5.0)
-            speck = rng.randint(-4, 4)
-            pit = -10 if rng.random() < 0.008 else 0
-            delta = int((coarse - 0.5) * 14 + (mid - 0.5) * 9 + (fine - 0.5) * 6) + speck + pit
+            speck = rng.randint(-7, 7)
+            pit = -16 if rng.random() < 0.014 else 0
+            fleck = 12 if rng.random() < 0.012 else 0
+            delta = int((coarse - 0.5) * 22 + (mid - 0.5) * 14 + (fine - 0.5) * 10) + speck + pit + fleck
             pix[x, y] = (
                 max(0, min(255, base[0] + delta)),
                 max(0, min(255, base[1] + delta - 1)),

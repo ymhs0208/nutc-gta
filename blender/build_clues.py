@@ -10,12 +10,11 @@ from __future__ import annotations
 
 import math
 import os
-import random
 import subprocess
 
 import bmesh
 import bpy
-from mathutils import Euler, Matrix, Vector
+from mathutils import Euler, Vector
 
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
@@ -57,42 +56,6 @@ def make_material(name, color, roughness=0.45, metallic=0.0):
     return mat
 
 
-def leaf_material(name, path):
-    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
-    mat.use_nodes = True
-    nodes = mat.node_tree.nodes
-    links = mat.node_tree.links
-    nodes.clear()
-    output = nodes.new("ShaderNodeOutputMaterial")
-    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
-    tex = nodes.new("ShaderNodeTexImage")
-    image = bpy.data.images.load(path)
-    image.colorspace_settings.name = "sRGB"
-    image.alpha_mode = "STRAIGHT"
-    tex.image = image
-    tex.interpolation = "Cubic"
-    bsdf.inputs["Roughness"].default_value = 0.52
-    # Mix with a transparent BSDF so Cycles clips the leaf silhouette cleanly.
-    transparent = nodes.new("ShaderNodeBsdfTransparent")
-    mix = nodes.new("ShaderNodeMixShader")
-    links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-    links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
-    links.new(tex.outputs["Alpha"], mix.inputs["Fac"])
-    links.new(transparent.outputs["BSDF"], mix.inputs[1])
-    links.new(bsdf.outputs["BSDF"], mix.inputs[2])
-    links.new(mix.outputs["Shader"], output.inputs["Surface"])
-    if hasattr(mat, "blend_method"):
-        mat.blend_method = "CLIP"
-    if hasattr(mat, "shadow_method"):
-        mat.shadow_method = "CLIP"
-    if hasattr(mat, "surface_render_method"):
-        mat.surface_render_method = "DITHERED"
-    if hasattr(mat, "alpha_threshold"):
-        mat.alpha_threshold = 0.28
-    mat.use_backface_culling = False
-    return mat
-
-
 def image_material(name, path, roughness=0.42, metallic=0.0, interpolation="Cubic", bump=0.0, extend=False):
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mat.use_nodes = True
@@ -118,23 +81,6 @@ def image_material(name, path, roughness=0.42, metallic=0.0, interpolation="Cubi
         links.new(tex.outputs["Color"], bump_node.inputs["Height"])
         links.new(bump_node.outputs["Normal"], bsdf.inputs["Normal"])
     links.new(bsdf.outputs["BSDF"], output.inputs["Surface"])
-    return mat
-
-
-def foliage_material(name, color_path, normal_path):
-    mat = image_material(name, color_path, roughness=0.58)
-    nodes = mat.node_tree.nodes
-    links = mat.node_tree.links
-    bsdf = nodes.get("Principled BSDF")
-    tex = nodes.new("ShaderNodeTexImage")
-    image = bpy.data.images.load(normal_path)
-    image.colorspace_settings.name = "Non-Color"
-    tex.image = image
-    tex.interpolation = "Cubic"
-    normal = nodes.new("ShaderNodeNormalMap")
-    normal.inputs["Strength"].default_value = 1.18
-    links.new(tex.outputs["Color"], normal.inputs["Color"])
-    links.new(normal.outputs["Normal"], bsdf.inputs["Normal"])
     return mat
 
 
@@ -176,24 +122,6 @@ def activate(obj):
 def apply_transforms(obj):
     activate(obj)
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-
-
-def crumple_mesh(obj, amount, seed):
-    """Break a perfect sphere so a trimmed shrub has a leafy, uneven silhouette."""
-    mesh = obj.data
-    mesh.update()
-    try:
-        mesh.calc_normals()
-    except Exception:
-        pass
-    for vert in mesh.vertices:
-        wobble = (
-            math.sin(vert.co.x * 31.0 + seed) * math.cos(vert.co.y * 27.0 + seed * 0.3)
-            + 0.55 * math.sin(vert.co.z * 38.0 + vert.co.x * 13.0)
-            + 0.28 * math.cos(vert.co.y * 44.0 - vert.co.z * 19.0)
-        )
-        vert.co += vert.normal * (amount * wobble)
-    mesh.update()
 
 
 def shade_smooth(obj, angle=math.radians(35)):
@@ -340,13 +268,6 @@ def add_uv_sphere(name, location, radius, collection, material, segments=32, rin
     return finish(obj, collection, material, bevel=0, smooth=True, box_uv=False)
 
 
-def add_ico(name, location, radius, collection, material, subdivisions=2):
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=subdivisions, radius=radius, location=location)
-    obj = bpy.context.active_object
-    obj.name = name
-    return finish(obj, collection, material, bevel=0, smooth=True, box_uv=False)
-
-
 def add_torus(name, location, major, minor, collection, material, rotation=(0, 0, 0), major_seg=28, minor_seg=10):
     bpy.ops.mesh.primitive_torus_add(
         major_radius=major,
@@ -384,6 +305,37 @@ def add_strut(name, start, end, radius, collection, material, vertices=6):
     return finish(obj, collection, material, bevel=0, smooth=True, box_uv=False)
 
 
+def scale_meshes_around(objects, origin, factor):
+    """Shrink already-built book parts to real reading size without rebuilding UVs."""
+    bpy.context.view_layer.update()
+    pivot = Vector(origin)
+    for obj in objects:
+        matrix = obj.matrix_world.copy()
+        inverse = matrix.inverted()
+        mesh = obj.data
+        for vert in mesh.vertices:
+            world = matrix @ vert.co
+            vert.co = inverse @ (pivot + (world - pivot) * factor)
+        mesh.update()
+
+
+def settle_meshes_on(objects, z):
+    """Drop a group of meshes so the lowest point rests on the table top."""
+    bpy.context.view_layer.update()
+    min_z = min((obj.matrix_world @ vert.co).z for obj in objects for vert in obj.data.vertices)
+    delta = z - min_z
+    if abs(delta) < 1e-5:
+        return
+    for obj in objects:
+        inverse = obj.matrix_world.inverted()
+        mesh = obj.data
+        for vert in mesh.vertices:
+            world = obj.matrix_world @ vert.co
+            world.z += delta
+            vert.co = inverse @ world
+        mesh.update()
+
+
 def join_named(target_name, objects, collection):
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
@@ -419,151 +371,27 @@ def ensure_collection():
     return collection
 
 
-def octagon_face(radius):
-    """Distance from the origin to a flat of a regular octagon."""
-    return radius * math.cos(math.pi / 8.0)
-
-
 def build_base(collection, mats):
-    # Rotate 22.5 degrees so a flat face, not a vertex, meets the front plaque.
-    face_turn = (0.0, 0.0, math.radians(22.5))
-    plinth_face = -octagon_face(1.54)
+    """Plain granite pad kept in the GLB. The campus scene does not place it."""
     parts = [
-        add_cylinder("Base_foot", (0, 0, 0.034), 1.50, 0.068, collection, mats["navy"], vertices=8, rotation=face_turn, bevel=0.010, project=True),
-        add_cylinder("Base_plinth", (0, 0, 0.19), 1.54, 0.24, collection, mats["stone"], vertices=8, rotation=face_turn, bevel=0.014, project=True),
-        add_cylinder("Base_gold", (0, 0, 0.325), 1.50, 0.028, collection, mats["gold"], vertices=8, rotation=face_turn, bevel=0.004),
-        add_cylinder("Base_top", (0, 0, 0.385), 1.46, 0.09, collection, mats["stone"], vertices=8, rotation=face_turn, bevel=0.01, project=True),
-        # Plaque sits on the stone face, clear of the navy foot, with a short bracket underneath.
-        add_cube("Base_plate_bracket", (0, plinth_face - 0.010, 0.108), (0.50, 0.022, 0.032), collection, mats["stone_dark"], bevel=0.003),
-        add_cube("Base_plate_trim", (0, plinth_face - 0.014, 0.196), (0.62, 0.024, 0.196), collection, mats["gold"], bevel=0.003),
-        add_cube("Base_plate", (0, plinth_face - 0.026, 0.196), (0.54, 0.020, 0.168), collection, mats["navy"], bevel=0.003),
-        add_label_plane("Base_label", (0, plinth_face - 0.038, 0.196), (0.458, 0.168), collection, mats["label_base"]),
+        add_cube("Base_pad", (0, 0, 0.035), (0.92, 0.58, 0.07), collection, mats["stone_dark"], bevel=0.012, project=True),
+        add_cube("Base_slab", (0, 0, 0.078), (0.84, 0.50, 0.028), collection, mats["stone"], bevel=0.008, project=True),
     ]
     return join_named("Base", parts, collection)
 
 
-def pillar(prefix, x, collection, mats):
-    return [
-        add_cube(prefix + "_plinth", (x, 0, 0.10), (0.48, 0.48, 0.16), collection, mats["stone_dark"], bevel=0.014, project=True),
-        add_cube(prefix + "_base", (x, 0, 0.23), (0.40, 0.40, 0.10), collection, mats["stone"], bevel=0.01, project=True),
-        add_cube(prefix + "_shaft", (x, 0, 1.10), (0.28, 0.28, 1.64), collection, mats["stone"], bevel=0.012, project=True),
-        add_cube(prefix + "_flute_l", (x - 0.07, -0.145, 1.10), (0.028, 0.014, 1.28), collection, mats["stone_trim"], bevel=0.003),
-        add_cube(prefix + "_flute_r", (x + 0.07, -0.145, 1.10), (0.028, 0.014, 1.28), collection, mats["stone_trim"], bevel=0.003),
-        add_cube(prefix + "_panel", (x, -0.146, 1.10), (0.10, 0.012, 1.16), collection, mats["stone_trim"], bevel=0.003),
-        add_cube(prefix + "_band", (x, 0, 1.24), (0.34, 0.34, 0.07), collection, mats["stone_dark"], bevel=0.007, project=True),
-        add_cube(prefix + "_neck", (x, 0, 1.96), (0.32, 0.32, 0.06), collection, mats["stone"], bevel=0.007, project=True),
-        add_cube(prefix + "_capital", (x, 0, 2.06), (0.42, 0.42, 0.12), collection, mats["stone"], bevel=0.012, project=True),
-        add_cube(prefix + "_abacus", (x, 0, 2.16), (0.48, 0.48, 0.07), collection, mats["stone_dark"], bevel=0.009, project=True),
-        add_cube(prefix + "_gold", (x, 0, 2.205), (0.50, 0.50, 0.018), collection, mats["gold"], bevel=0.002),
-    ]
-
-
-def leaf_rotation(tip, outward):
-    """Map a leaf card so its length follows tip and its broad face looks outward."""
-    tip = tip.normalized()
-    face = outward - tip * outward.dot(tip)
-    if face.length < 1e-4:
-        face = tip.cross(Vector((0.0, 0.0, 1.0)))
-        if face.length < 1e-4:
-            face = Vector((0.0, -1.0, 0.0))
-    face.normalize()
-    side = face.cross(tip)
-    if side.length < 1e-4:
-        side = Vector((1.0, 0.0, 0.0))
-    side.normalize()
-    face = tip.cross(side).normalized()
-    return Matrix((side, face, tip)).transposed().to_quaternion(), face
-
-
-def add_leaf_card(name, location, length, width, rotation, collection, material):
-    """Pointed leaf with a cupped midrib, thick enough to read in a studio render."""
-    mesh = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    uv_layer = bm.loops.layers.uv.new("UVMap")
-    # Long axis +Z, width X, face toward +Y.
-    outline = (
-        (0.0, 0.000, -length * 0.50),
-        (width * 0.46, 0.003, -length * 0.16),
-        (width * 0.52, 0.005, length * 0.08),
-        (width * 0.26, 0.003, length * 0.34),
-        (0.0, 0.000, length * 0.50),
-        (-width * 0.26, 0.003, length * 0.34),
-        (-width * 0.52, 0.005, length * 0.08),
-        (-width * 0.46, 0.003, -length * 0.16),
-    )
-    verts = [bm.verts.new(point) for point in outline]
-    face = bm.faces.new(verts)
-    extruded = bmesh.ops.extrude_face_region(bm, geom=[face])
-    extruded_verts = [item for item in extruded["geom"] if isinstance(item, bmesh.types.BMVert)]
-    bmesh.ops.translate(bm, verts=extruded_verts, vec=(0.0, -0.0024, 0.0))
-    bm.normal_update()
-    bm.faces.ensure_lookup_table()
-    for face in bm.faces:
-        for loop in face.loops:
-            co = loop.vert.co
-            loop[uv_layer].uv = ((co.x / max(width, 1e-6)) + 0.5, (co.z / max(length, 1e-6)) + 0.5)
-    bm.to_mesh(mesh)
-    bm.free()
-    obj = bpy.data.objects.new(name, mesh)
-    # Bake orientation into the mesh so joined shrubs keep each leaf's facing.
-    basis = rotation.to_matrix()
-    origin = Vector(location)
-    for vert in mesh.vertices:
-        vert.co = basis @ vert.co + origin
-    bpy.context.scene.collection.objects.link(obj)
-    return finish(obj, collection, material, bevel=0, smooth=False, box_uv=False)
-
-
-def hug_canopy(obj, canopy, radius, max_out=0.012):
-    """Keep leaf relief, but stop tips from flying off the clipped ball."""
-    limit = radius + max_out
-    for vert in obj.data.vertices:
-        rel = vert.co - canopy
-        if rel.length > limit:
-            vert.co = canopy + rel.normalized() * limit
-    obj.data.update()
-
-
-def shrub(name, location, collection, mats, ground=0.175):
-    """Clipped boxwood ball: dense hedge texture on a slightly irregular sphere."""
-    x, y, _z = location
-    parts = [
-        add_cylinder(name + "_pot", (x, y, ground + 0.108), 0.198, 0.216, collection, mats["navy"], vertices=32, bevel=0.008),
-        add_cylinder(name + "_rim", (x, y, ground + 0.220), 0.216, 0.028, collection, mats["gold"], vertices=32, bevel=0.002),
-        add_cylinder(name + "_lip", (x, y, ground + 0.232), 0.168, 0.014, collection, mats["navy"], vertices=28, bevel=0.002),
-        add_cylinder(name + "_soil", (x, y, ground + 0.238), 0.154, 0.016, collection, mats["soil"], vertices=20, bevel=0.002),
-        add_cylinder(name + "_stem", (x, y, ground + 0.272), 0.016, 0.078, collection, mats["stem"], vertices=10, bevel=0.002),
-    ]
-    canopy = Vector((x, y, ground + 0.392))
-    canopy_r = 0.160
-    seed = sum(ord(ch) for ch in name)
-    body = add_uv_sphere(name + "_canopy", tuple(canopy), canopy_r, collection, mats["foliage"], segments=36, rings=20)
-    body.scale = (1.02, 0.98, 0.97)
-    apply_transforms(body)
-    crumple_mesh(body, 0.009, seed)
-    assign_tiled_uvs(body, 2.15)
-    parts.append(body)
-    return parts
-
-
 def build_clue_a(collection, mats):
+    """Low garden memorial stone with a bronze campus-name plate, real-world scale."""
     parts = [
-        add_cube("A_step", (0, 0, 0.05), (2.12, 1.10, 0.10), collection, mats["stone_dark"], bevel=0.014, project=True),
-        add_cube("A_step2", (0, 0, 0.135), (1.88, 0.90, 0.08), collection, mats["stone"], bevel=0.011, project=True),
-        *pillar("A_left", -0.68, collection, mats),
-        *pillar("A_right", 0.68, collection, mats),
-        add_cube("A_lintel", (0, 0, 2.40), (1.96, 0.40, 0.36), collection, mats["stone"], bevel=0.011, project=True),
-        add_cube("A_cornice", (0, 0, 2.62), (2.10, 0.46, 0.08), collection, mats["stone_dark"], bevel=0.009, project=True),
-        add_cube("A_cap", (0, 0, 2.70), (1.78, 0.34, 0.06), collection, mats["stone"], bevel=0.007, project=True),
-        add_cube("A_plaque_trim", (0, -0.218, 2.40), (1.40, 0.036, 0.292), collection, mats["gold"], bevel=0.003),
-        add_cube("A_plaque", (0, -0.240, 2.40), (1.30, 0.022, 0.262), collection, mats["navy"], bevel=0.003),
-        add_label_plane("A_title", (0, -0.253, 2.40), (1.244, 0.248), collection, mats["label_gate"]),
-        add_cube("A_rail", (0, -0.17, 1.40), (1.14, 0.04, 0.04), collection, mats["gold"], bevel=0.003),
-        add_cylinder("A_emblem", (0, -0.21, 1.40), 0.15, 0.036, collection, mats["gold"], vertices=32, rotation=(math.pi / 2, 0, 0)),
-        add_cylinder("A_emblem_ring", (0, -0.232, 1.40), 0.105, 0.018, collection, mats["navy"], vertices=28, rotation=(math.pi / 2, 0, 0)),
-        add_cylinder("A_emblem_core", (0, -0.246, 1.40), 0.055, 0.016, collection, mats["teal"], vertices=22, rotation=(math.pi / 2, 0, 0)),
-        *shrub("A_bush_l", (-1.26, -0.62, 0), collection, mats, ground=0.0),
-        *shrub("A_bush_r", (1.26, -0.62, 0), collection, mats, ground=0.0),
+        add_cube("A_foot", (0, 0.02, 0.06), (1.02, 0.58, 0.12), collection, mats["stone_dark"], bevel=0.016, project=True),
+        add_cube("A_foot_lip", (0, 0.02, 0.128), (0.92, 0.50, 0.028), collection, mats["stone"], bevel=0.006, project=True),
+        add_cube("A_body", (0, 0.01, 0.58), (0.88, 0.32, 0.88), collection, mats["stone"], bevel=0.018, project=True),
+        add_cube("A_cap", (0, 0.01, 1.06), (0.98, 0.38, 0.08), collection, mats["stone_dark"], bevel=0.012, project=True),
+        add_cube("A_plate_back", (0, -0.162, 0.64), (0.62, 0.016, 0.26), collection, mats["bronze_dark"], bevel=0.003),
+        add_cube("A_plate", (0, -0.174, 0.64), (0.58, 0.012, 0.22), collection, mats["bronze"], bevel=0.002),
+        add_label_plane("A_title", (0, -0.182, 0.64), (0.56, 0.18), collection, mats["label_gate"]),
+        add_cube("A_screw_l", (-0.26, -0.182, 0.64), (0.016, 0.008, 0.016), collection, mats["bronze_dark"], bevel=0.001),
+        add_cube("A_screw_r", (0.26, -0.182, 0.64), (0.016, 0.008, 0.016), collection, mats["bronze_dark"], bevel=0.001),
     ]
     return join_named("Clue_A", parts, collection)
 
@@ -841,34 +669,30 @@ def orient_cover_uv(obj):
 
 
 def build_clue_b(collection, mats):
-    tilt = math.radians(20)
-    desk_origin = (0.0, -0.02, 0.96)
-    spine = tilted_point(desk_origin, (0.0, 0.01, 0.036), tilt)
-    parts = [
-        add_cube("B_foot", (0, 0.04, 0.035), (1.06, 0.74, 0.07), collection, mats["wood_dark"], bevel=0.01, project=True),
-        add_cube("B_leg_fl", (-0.34, -0.20, 0.42), (0.068, 0.068, 0.72), collection, mats["wood"], bevel=0.007, project=True),
-        add_cube("B_leg_fr", (0.34, -0.20, 0.42), (0.068, 0.068, 0.72), collection, mats["wood"], bevel=0.007, project=True),
-        add_cube("B_leg_bl", (-0.34, 0.24, 0.46), (0.068, 0.068, 0.80), collection, mats["wood"], bevel=0.007, project=True),
-        add_cube("B_leg_br", (0.34, 0.24, 0.46), (0.068, 0.068, 0.80), collection, mats["wood"], bevel=0.007, project=True),
-        add_cube("B_foot_fl", (-0.34, -0.20, 0.078), (0.092, 0.092, 0.028), collection, mats["wood_dark"], bevel=0.004, project=True),
-        add_cube("B_foot_fr", (0.34, -0.20, 0.078), (0.092, 0.092, 0.028), collection, mats["wood_dark"], bevel=0.004, project=True),
-        add_cube("B_foot_bl", (-0.34, 0.24, 0.078), (0.092, 0.092, 0.028), collection, mats["wood_dark"], bevel=0.004, project=True),
-        add_cube("B_foot_br", (0.34, 0.24, 0.078), (0.092, 0.092, 0.028), collection, mats["wood_dark"], bevel=0.004, project=True),
-        add_cube("B_stretcher", (0, 0.02, 0.24), (0.78, 0.52, 0.042), collection, mats["wood_dark"], bevel=0.005, project=True),
-        add_cube("B_shelf", (0, 0.02, 0.76), (0.80, 0.52, 0.038), collection, mats["wood_dark"], bevel=0.006, project=True),
-        add_cube("B_apron_f", (0, -0.20, 0.735), (0.62, 0.026, 0.072), collection, mats["wood_dark"], bevel=0.004, project=True),
-        add_cube("B_apron_b", (0, 0.24, 0.775), (0.62, 0.026, 0.072), collection, mats["wood_dark"], bevel=0.004, project=True),
-        add_cube("B_apron_l", (-0.34, 0.02, 0.755), (0.026, 0.40, 0.072), collection, mats["wood_dark"], bevel=0.004, project=True),
-        add_cube("B_apron_r", (0.34, 0.02, 0.755), (0.026, 0.40, 0.072), collection, mats["wood_dark"], bevel=0.004, project=True),
-        add_cube("B_desk", desk_origin, (0.96, 0.58, 0.042), collection, mats["wood"], rotation=(tilt, 0, 0), bevel=0.006, project=True),
-        add_cube("B_lip", tilted_point(desk_origin, (0.0, -0.30, 0.028), tilt), (0.96, 0.028, 0.055), collection, mats["wood_dark"], rotation=(tilt, 0, 0), bevel=0.003, project=True),
-        add_cube("B_back", tilted_point(desk_origin, (0.0, 0.30, 0.028), tilt), (0.96, 0.032, 0.056), collection, mats["wood_dark"], rotation=(tilt, 0, 0), bevel=0.004, project=True),
+    """Outdoor reading table with an open book and a short stack of hardcovers."""
+    tilt = math.radians(7)
+    top_z = 0.742
+    desk_origin = (-0.18, 0.04, top_z)
+    spine = tilted_point(desk_origin, (0.0, 0.01, 0.028), tilt)
+    table = [
+        add_cube("B_top", (0, 0, top_z - 0.022), (1.56, 1.02, 0.044), collection, mats["wood"], bevel=0.008, project=True),
+        add_cube("B_apron_f", (0, -0.46, 0.68), (1.40, 0.03, 0.07), collection, mats["wood_dark"], bevel=0.004, project=True),
+        add_cube("B_apron_b", (0, 0.46, 0.68), (1.40, 0.03, 0.07), collection, mats["wood_dark"], bevel=0.004, project=True),
+        add_cube("B_apron_l", (-0.70, 0, 0.68), (0.03, 0.86, 0.07), collection, mats["wood_dark"], bevel=0.004, project=True),
+        add_cube("B_apron_r", (0.70, 0, 0.68), (0.03, 0.86, 0.07), collection, mats["wood_dark"], bevel=0.004, project=True),
+        add_cube("B_leg_fl", (-0.66, -0.42, 0.35), (0.055, 0.055, 0.70), collection, mats["wood"], bevel=0.006, project=True),
+        add_cube("B_leg_fr", (0.66, -0.42, 0.35), (0.055, 0.055, 0.70), collection, mats["wood"], bevel=0.006, project=True),
+        add_cube("B_leg_bl", (-0.66, 0.42, 0.35), (0.055, 0.055, 0.70), collection, mats["wood"], bevel=0.006, project=True),
+        add_cube("B_leg_br", (0.66, 0.42, 0.35), (0.055, 0.055, 0.70), collection, mats["wood"], bevel=0.006, project=True),
+        add_cube("B_stretcher", (0, 0, 0.22), (1.28, 0.04, 0.035), collection, mats["wood_dark"], bevel=0.004, project=True),
+    ]
+    open_book = [
         *book_half("B_left", -1, spine, tilt, collection, mats, mats["page_left"]),
         *book_half("B_right", 1, spine, tilt, collection, mats, mats["page_right"]),
         add_cube(
             "B_spine",
-            tilted_point(spine, (0.0, 0.0, 0.028), tilt),
-            (0.042, 0.512, 0.036),
+            tilted_point(spine, (0.0, 0.0, 0.022), tilt),
+            (0.042, 0.512, 0.030),
             collection,
             mats["cover_navy_body"],
             rotation=(tilt, 0, 0),
@@ -876,8 +700,8 @@ def build_clue_b(collection, mats):
         ),
         add_cube(
             "B_gutter",
-            tilted_point(spine, (0.0, 0.0, 0.058), tilt),
-            (0.046, 0.500, 0.034),
+            tilted_point(spine, (0.0, 0.0, 0.048), tilt),
+            (0.046, 0.500, 0.028),
             collection,
             mats["page_plain"],
             rotation=(tilt, 0, 0),
@@ -885,26 +709,31 @@ def build_clue_b(collection, mats):
         ),
         add_cube(
             "B_ribbon",
-            tilted_point(spine, (0.02, -0.28, 0.012), tilt),
+            tilted_point(spine, (0.02, -0.28, 0.010), tilt),
             (0.018, 0.16, 0.006),
             collection,
             mats["teal"],
             rotation=(tilt, 0, 0),
             bevel=0.001,
         ),
-        *hardcover("B_stack1", (0.62, -0.42, 0.050), (0.44, 0.32, 0.100), collection, mats["cover_red_body"], mats["cover_red"], mats, yaw=math.radians(8)),
-        *hardcover("B_stack2", (0.63, -0.41, 0.148), (0.42, 0.31, 0.096), collection, mats["cover_teal_body"], mats["cover_teal"], mats, yaw=math.radians(14)),
-        *hardcover("B_stack3", (0.61, -0.43, 0.242), (0.43, 0.315, 0.094), collection, mats["cover_gold_body"], mats["cover_gold"], mats, yaw=math.radians(4)),
     ]
-    return join_named("Clue_B", parts, collection)
+    # Previous exhibit book spanned about a metre. A real open hardcover is closer to 42 cm.
+    scale_meshes_around(open_book, (spine[0], spine[1], top_z), 0.42)
+    settle_meshes_on(open_book, top_z + 0.001)
+    stack = [
+        *hardcover("B_stack1", (0.38, 0.18, top_z + 0.022), (0.24, 0.17, 0.038), collection, mats["cover_red_body"], mats["cover_red"], mats, yaw=math.radians(11)),
+        *hardcover("B_stack2", (0.39, 0.17, top_z + 0.060), (0.23, 0.165, 0.036), collection, mats["cover_teal_body"], mats["cover_teal"], mats, yaw=math.radians(-6)),
+        *hardcover("B_stack3", (0.375, 0.185, top_z + 0.096), (0.225, 0.16, 0.034), collection, mats["cover_gold_body"], mats["cover_gold"], mats, yaw=math.radians(4)),
+    ]
+    return join_named("Clue_B", [*table, *open_book, *stack], collection)
 
 
-def hoop_net(collection, material):
+def hoop_net(collection, material, rim_y, rim_z):
     """Open basketball net: thin diamond cords and a wide mouth at the bottom."""
     parts = []
     rings = 6
     strands = 12
-    top_z, bot_z = 1.542, 1.160
+    top_z, bot_z = rim_z - 0.02, rim_z - 0.40
     top_r, bot_r = 0.206, 0.116
     cord = 0.0048
     points = []
@@ -915,12 +744,12 @@ def hoop_net(collection, material):
         row = []
         for i in range(strands):
             angle = i * math.tau / strands + (0.13 if ring % 2 else 0.0)
-            row.append((math.cos(angle) * radius, -0.28 + math.sin(angle) * radius, z))
+            row.append((math.cos(angle) * radius, rim_y + math.sin(angle) * radius, z))
         points.append(row)
     parts.append(
         add_torus(
             "C_net_hem",
-            (0, -0.28, bot_z),
+            (0, rim_y, bot_z),
             bot_r,
             cord * 0.85,
             collection,
@@ -931,7 +760,7 @@ def hoop_net(collection, material):
     )
     for i in range(strands):
         angle = i * math.tau / strands
-        attach = (math.cos(angle) * 0.214, -0.28 + math.sin(angle) * 0.214, 1.556)
+        attach = (math.cos(angle) * 0.214, rim_y + math.sin(angle) * 0.214, rim_z)
         parts.append(add_strut(f"C_net_loop_{i}", attach, points[0][i], cord * 0.92, collection, material, vertices=5))
     for ring in range(rings - 1):
         for i in range(strands):
@@ -944,27 +773,26 @@ def hoop_net(collection, material):
 
 
 def build_clue_c(collection, mats):
-    ball_r = 0.155
-    ball = (0.42, -0.28, ball_r + 0.112)
+    """Ground-mounted outdoor hoop at regulation rim height, ball resting nearby."""
+    ball_r = 0.12
+    rim_y, rim_z = -0.42, 3.05
+    board_z = 3.42
     parts = [
-        add_cube("C_foot", (0.06, 0.02, 0.045), (1.18, 0.92, 0.09), collection, mats["navy"], bevel=0.012),
-        add_cube("C_foot_trim", (0.06, 0.02, 0.092), (1.20, 0.94, 0.012), collection, mats["gold"], bevel=0.002),
-        add_cube("C_foot_top", (0.06, 0.02, 0.102), (1.08, 0.82, 0.016), collection, mats["navy"], bevel=0.003),
-        add_cylinder("C_pole_base", (0, 0.28, 0.13), 0.09, 0.07, collection, mats["navy"], vertices=20, bevel=0.005),
-        add_cylinder("C_pole", (0, 0.28, 1.08), 0.042, 1.90, collection, mats["navy"], vertices=20, bevel=0.004),
-        add_cylinder("C_collar", (0, 0.28, 1.90), 0.055, 0.05, collection, mats["gold"], vertices=16, bevel=0.003),
-        add_cube("C_arm", (0, 0.06, 2.00), (0.055, 0.46, 0.048), collection, mats["navy"], bevel=0.004),
-        add_cube("C_board_frame", (0, -0.12, 2.00), (1.12, 0.07, 0.76), collection, mats["navy"], bevel=0.006),
-        add_cube("C_board", (0, -0.158, 2.00), (1.00, 0.032, 0.64), collection, mats["cream"], bevel=0.003),
-        add_cube("C_board_top", (0, -0.176, 2.26), (0.86, 0.008, 0.018), collection, mats["navy"], bevel=0.001),
-        add_cube("C_board_left", (-0.43, -0.176, 2.02), (0.018, 0.008, 0.46), collection, mats["navy"], bevel=0.001),
-        add_cube("C_board_right", (0.43, -0.176, 2.02), (0.018, 0.008, 0.46), collection, mats["navy"], bevel=0.001),
-        add_cube("C_target_outer", (0, -0.178, 1.84), (0.42, 0.014, 0.30), collection, mats["orange"], bevel=0.002),
-        add_cube("C_target_inner", (0, -0.188, 1.84), (0.32, 0.012, 0.20), collection, mats["cream"], bevel=0.002),
-        add_torus("C_rim", (0, -0.28, 1.56), 0.222, 0.016, collection, mats["orange"], major_seg=36, minor_seg=10),
-        add_cube("C_bracket", (0, -0.20, 1.56), (0.07, 0.16, 0.028), collection, mats["navy"], bevel=0.003),
-        *hoop_net(collection, mats["net"]),
-        add_uv_sphere("C_ball", ball, ball_r, collection, mats["ball"], segments=48, rings=24),
+        add_cylinder("C_footing", (0, 0.18, 0.035), 0.20, 0.07, collection, mats["stone_dark"], vertices=20, bevel=0.006, project=True),
+        add_cylinder("C_pole", (0, 0.18, 1.78), 0.068, 3.42, collection, mats["navy"], vertices=20, bevel=0.004),
+        add_cube("C_arm", (0, -0.08, 3.48), (0.06, 0.56, 0.055), collection, mats["navy"], bevel=0.004),
+        add_cube("C_brace", (0, 0.02, 3.22), (0.04, 0.36, 0.04), collection, mats["navy"], rotation=(math.radians(38), 0, 0), bevel=0.003),
+        add_cube("C_board_frame", (0, -0.34, board_z), (1.80, 0.06, 1.05), collection, mats["navy"], bevel=0.006),
+        add_cube("C_board", (0, -0.375, board_z), (1.68, 0.028, 0.96), collection, mats["cream"], bevel=0.003),
+        add_cube("C_board_top", (0, -0.392, board_z + 0.40), (1.52, 0.008, 0.02), collection, mats["navy"], bevel=0.001),
+        add_cube("C_board_left", (-0.76, -0.392, board_z), (0.02, 0.008, 0.78), collection, mats["navy"], bevel=0.001),
+        add_cube("C_board_right", (0.76, -0.392, board_z), (0.02, 0.008, 0.78), collection, mats["navy"], bevel=0.001),
+        add_cube("C_target_outer", (0, -0.394, rim_z + 0.30), (0.59, 0.012, 0.45), collection, mats["orange"], bevel=0.002),
+        add_cube("C_target_inner", (0, -0.402, rim_z + 0.30), (0.45, 0.010, 0.32), collection, mats["cream"], bevel=0.002),
+        add_torus("C_rim", (0, rim_y, rim_z), 0.228, 0.016, collection, mats["orange"], major_seg=36, minor_seg=10),
+        add_cube("C_bracket", (0, -0.36, rim_z), (0.08, 0.14, 0.03), collection, mats["navy"], bevel=0.003),
+        *hoop_net(collection, mats["net"], rim_y, rim_z),
+        add_uv_sphere("C_ball", (0.38, -0.22, ball_r), ball_r, collection, mats["ball"], segments=48, rings=24),
     ]
     return join_named("Clue_C", parts, collection)
 
@@ -1018,10 +846,6 @@ def load_materials():
     bake(["--page", os.path.join(TEXTURE_DIR, "page-left.png"), "left"])
     bake(["--page", os.path.join(TEXTURE_DIR, "page-right.png"), "right"])
     bake(["--page-edge", os.path.join(TEXTURE_DIR, "page-edge.png")])
-    bake(["--leaf", os.path.join(TEXTURE_DIR, "leaf.png")])
-    bake(["--leaf", os.path.join(TEXTURE_DIR, "leaf-mid.png"), "mid"])
-    bake(["--foliage", os.path.join(TEXTURE_DIR, "foliage.png")])
-    bake(["--foliage-normal", os.path.join(TEXTURE_DIR, "foliage-normal.png"), os.path.join(TEXTURE_DIR, "foliage.png")])
     bake(["--ball", os.path.join(TEXTURE_DIR, "basketball.png")])
     bake(["--ball-normal", os.path.join(TEXTURE_DIR, "basketball-normal.png"), os.path.join(TEXTURE_DIR, "basketball.png")])
     bake(["--cover", os.path.join(TEXTURE_DIR, "cover-navy.png"), "館藏", "18,32,68"])
@@ -1038,23 +862,15 @@ def load_materials():
             "36",
         ]
     )
-    bake(
-        [
-            os.path.join(TEXTURE_DIR, "base-plaque.png"),
-            "三民線索",
-            "72",
-            "236,198,78",
-            "16,30,56",
-            "28",
-        ]
-    )
     mats = {
         "navy": make_material("NUTC_Navy", (0.08, 0.15, 0.27), roughness=0.32, metallic=0.16),
         "gold": make_material("NUTC_Gold", (0.84, 0.66, 0.24), roughness=0.24, metallic=0.86),
+        "bronze": make_material("NUTC_Bronze", (0.46, 0.30, 0.14), roughness=0.34, metallic=0.82),
+        "bronze_dark": make_material("NUTC_BronzeDark", (0.28, 0.18, 0.08), roughness=0.42, metallic=0.7),
         "teal": make_material("NUTC_Teal", (0.12, 0.50, 0.48), roughness=0.30, metallic=0.08),
         "cream": make_material("NUTC_Cream", (0.94, 0.91, 0.84), roughness=0.44),
-        "stone": image_material("NUTC_Stone", os.path.join(TEXTURE_DIR, "stone.png"), roughness=0.66, bump=0.10),
-        "stone_dark": image_material("NUTC_StoneDark", os.path.join(TEXTURE_DIR, "stone-dark.png"), roughness=0.72, bump=0.12),
+        "stone": image_material("NUTC_Stone", os.path.join(TEXTURE_DIR, "stone.png"), roughness=0.70, bump=0.16),
+        "stone_dark": image_material("NUTC_StoneDark", os.path.join(TEXTURE_DIR, "stone-dark.png"), roughness=0.76, bump=0.18),
         "stone_trim": make_material("NUTC_StoneTrim", (0.62, 0.58, 0.50), roughness=0.70),
         "wood": image_material("NUTC_Wood", os.path.join(TEXTURE_DIR, "wood.png"), roughness=0.48, bump=0.05),
         "wood_dark": image_material("NUTC_WoodDark", os.path.join(TEXTURE_DIR, "wood-dark.png"), roughness=0.54, bump=0.04),
@@ -1078,26 +894,8 @@ def load_materials():
             os.path.join(TEXTURE_DIR, "basketball-normal.png"),
         ),
         "net": make_material("NUTC_Net", (0.93, 0.91, 0.86), roughness=0.62),
-        "leaf": leaf_material("NUTC_Leaf", os.path.join(TEXTURE_DIR, "leaf.png")),
-        "leaf_mid": leaf_material("NUTC_LeafMid", os.path.join(TEXTURE_DIR, "leaf-mid.png")),
-        "leaf_dark": make_material("NUTC_LeafDark", (0.10, 0.28, 0.11), roughness=0.68),
-        "leaf_core": make_material("NUTC_LeafCore", (0.38, 0.64, 0.28), roughness=0.56),
-        "foliage": foliage_material(
-            "NUTC_Foliage",
-            os.path.join(TEXTURE_DIR, "foliage.png"),
-            os.path.join(TEXTURE_DIR, "foliage-normal.png"),
-        ),
-        "stem": make_material("NUTC_Stem", (0.28, 0.18, 0.08), roughness=0.72),
-        "soil": make_material("NUTC_Soil", (0.22, 0.16, 0.10), roughness=0.86),
-    }
-    mats["leaf"].use_backface_culling = False
-    mats["leaf_mid"].use_backface_culling = False
-    mats["leaf_dark"].use_backface_culling = False
-    mats["leaf_core"].use_backface_culling = False
-    mats.update({
         "label_gate": image_material("NUTC_LabelGate", os.path.join(TEXTURE_DIR, "gate-plaque.png"), roughness=0.36, interpolation="Linear", extend=True),
-        "label_base": image_material("NUTC_LabelBase", os.path.join(TEXTURE_DIR, "base-plaque.png"), roughness=0.36, interpolation="Linear", extend=True),
-    })
+    }
     return mats
 
 

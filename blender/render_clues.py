@@ -16,20 +16,20 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 OUT = os.path.join(ROOT, "docs", "renders")
 EXPORT_NAMES = ("Base", "Clue_A", "Clue_B", "Clue_C")
 HERO_LAYOUT = {
-    "Clue_A": (-2.72, 0.58, 0.0),
-    "Base": (0.08, -1.08, 0.0),
-    "Clue_B": (1.52, 0.70, 0.0),
-    "Clue_C": (2.58, 0.18, 0.0),
+    "Clue_A": (-2.15, 0.28, 0.0),
+    "Base": (0.05, -1.55, 0.0),
+    "Clue_B": (0.05, 0.48, 0.0),
+    "Clue_C": (2.35, 0.12, 0.0),
 }
 CLOSE_VIEW = {
-    "Clue_A": Vector((0.36, -1.0, 0.18)),
-    "Clue_B": Vector((0.30, -0.72, 0.84)),
-    "Clue_C": Vector((0.48, -1.0, 0.13)),
-    "Base": Vector((0.26, -1.0, 0.22)),
+    "Clue_A": Vector((0.28, -1.0, 0.16)),
+    "Clue_B": Vector((0.30, -0.72, 0.70)),
+    "Clue_C": Vector((0.46, -1.0, 0.10)),
+    "Base": Vector((0.26, -1.0, 0.42)),
 }
 CLOSE_MARGIN = {
     "Clue_A": 0.028,
-    "Clue_B": 0.036,
+    "Clue_B": 0.022,
     "Clue_C": 0.030,
     "Base": 0.034,
 }
@@ -72,7 +72,7 @@ def setup_world():
             scene.view_settings.look = "AgX - Medium High Contrast"
         except Exception:
             scene.view_settings.view_transform = "Filmic"
-    scene.view_settings.exposure = 0.08
+    scene.view_settings.exposure = -0.12
     scene.view_settings.gamma = 1.0
     world = scene.world or bpy.data.worlds.new("StudioWorld")
     scene.world = world
@@ -293,7 +293,12 @@ def main():
     wanted = {item.strip() for item in ONLY.split(",") if item.strip()} if ONLY else set()
     if not wanted or "hero" in wanted:
         place_hero()
-        render_view(os.path.join(OUT, "hero.png"), EXPORT_NAMES, margin=0.028, view_dir=Vector((0.18, -1.0, 0.26)))
+        render_view(
+            os.path.join(OUT, "hero.png"),
+            ("Clue_A", "Clue_B", "Clue_C"),
+            margin=0.028,
+            view_dir=Vector((0.18, -1.0, 0.26)),
+        )
     for name, filename in closeups.items():
         key = filename.replace(".png", "")
         if wanted and name not in wanted and key not in wanted:

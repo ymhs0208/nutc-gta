@@ -7,28 +7,32 @@ export const CLUES = [
   {
     id: 'Clue_A',
     short: 'A',
-    name: '正門石柱',
+    name: '校名石碑',
     place: '三民路正門花園',
-    x: -3.4,
-    z: -10.4,
+    x: -6.55,
+    z: -15.85,
+    yaw: 0,
+    lift: 0.035,
     color: '#7ad7c7',
   },
   {
     id: 'Clue_B',
     short: 'B',
-    name: '圖書館書冊',
+    name: '閱覽桌書冊',
     place: '中商大樓圖書館前',
-    x: 52.4,
-    z: -176.8,
+    x: 52.15,
+    z: -177.55,
+    yaw: 0.12,
     color: '#8eb4ff',
   },
   {
     id: 'Clue_C',
     short: 'C',
-    name: '體育館籃球',
+    name: '體育館籃球架',
     place: '體育館西側步道',
-    x: 47.6,
-    z: -63.4,
+    x: 53.35,
+    z: -62.85,
+    yaw: -0.55,
     color: '#ffb15a',
   },
 ];
@@ -54,7 +58,7 @@ function contactShadowMap() {
 
 const QUESTIONS = {
   'Clue_A,Clue_B': {
-    prompt: '你找到「正門石柱」和「圖書館書冊」。這兩件線索分別放在三民校區哪裡？',
+    prompt: '你找到「校名石碑」和「閱覽桌書冊」。這兩件線索分別放在三民校區哪裡？',
     choices: [
       { id: 'ab', text: '正門花園、中商大樓圖書館前', correct: true },
       { id: 'ac', text: '正門花園、體育館西側', correct: false },
@@ -62,7 +66,7 @@ const QUESTIONS = {
     ],
   },
   'Clue_A,Clue_C': {
-    prompt: '你找到「正門石柱」和「體育館籃球」。這兩件線索分別對應哪兩處？',
+    prompt: '你找到「校名石碑」和「體育館籃球架」。這兩件線索分別對應哪兩處？',
     choices: [
       { id: 'ac', text: '三民路正門花園、體育館西側步道', correct: true },
       { id: 'ab', text: '正門花園、中商大樓圖書館前', correct: false },
@@ -70,18 +74,18 @@ const QUESTIONS = {
     ],
   },
   'Clue_B,Clue_C': {
-    prompt: '你找到「圖書館書冊」和「體育館籃球」。哪一項配對正確？',
+    prompt: '你找到「閱覽桌書冊」和「體育館籃球架」。哪一項配對正確？',
     choices: [
-      { id: 'bc', text: '圖書館書冊在中商大樓前，籃球在體育館西側', correct: true },
-      { id: 'ab', text: '書冊在正門，籃球在圖書館前', correct: false },
-      { id: 'ac', text: '書冊在體育館，籃球在正門', correct: false },
+      { id: 'bc', text: '閱覽桌書冊在中商大樓前，籃球架在體育館西側', correct: true },
+      { id: 'ab', text: '書冊在正門，籃球架在圖書館前', correct: false },
+      { id: 'ac', text: '書冊在體育館，籃球架在正門', correct: false },
     ],
   },
   'Clue_A,Clue_B,Clue_C': {
     prompt: '三件線索都找到了。哪一項同時符合正門、圖書館與體育館？',
     choices: [
-      { id: 'abc', text: '正門石柱、圖書館書冊、體育館籃球', correct: true },
-      { id: 'swap', text: '正門籃球、圖書館石柱、體育館書冊', correct: false },
+      { id: 'abc', text: '正門校名石碑、圖書館閱覽桌書冊、體育館籃球架', correct: true },
+      { id: 'swap', text: '正門籃球架、圖書館石碑、體育館書冊', correct: false },
       { id: 'gate', text: '三件線索都放在三民路正門', correct: false },
     ],
   },
@@ -169,8 +173,8 @@ function clueIdFrom(object) {
   return null;
 }
 
-function groundY(x, z, gardenRise) {
-  return gardenRise(x, z) + 0.02;
+function groundY(clue, gardenRise) {
+  return gardenRise(clue.x, clue.z) + 0.02 + (clue.lift || 0);
 }
 
 export function createCampusQuest({
@@ -289,14 +293,12 @@ export function createCampusQuest({
     for (const marker of markers) {
       const found = state.collected.includes(marker.id);
       marker.group.traverse((node) => {
-        if (node.isMesh && node.material && node !== marker.beam && node !== marker.ring) {
-          node.material.transparent = found;
-          node.material.opacity = found ? 0.55 : 1;
-        }
+        if (!node.isMesh || !node.material) return;
+        if (/_(ring|shadow)$/.test(node.name || '')) return;
+        node.material.transparent = found;
+        node.material.opacity = found ? 0.55 : 1;
       });
-      marker.beam.visible = !found;
       if (marker.ring) marker.ring.visible = !found;
-      if (marker.glow) marker.glow.visible = !found;
     }
   }
 
@@ -346,8 +348,6 @@ export function createCampusQuest({
   function placeClone(source, clue, y) {
     const group = new T.Group();
     group.name = clue.id + '_site';
-    const base = source.base.clone(true);
-    base.name = 'Base';
     const item = source[clue.id].clone(true);
     item.name = clue.id;
     const polish = (node) => {
@@ -374,19 +374,20 @@ export function createCampusQuest({
         node.material.depthWrite = true;
       }
     };
-    base.traverse(polish);
     item.traverse(polish);
-    item.position.set(0, 0.43, 0);
-    item.scale.setScalar(clue.id === 'Clue_B' ? 1.78 : clue.id === 'Clue_C' ? 1.42 : 1.02);
-    group.add(base, item);
+    item.position.set(0, 0, 0);
+    item.rotation.y = clue.yaw || 0;
+    item.scale.setScalar(1);
+    group.add(item);
     group.position.set(clue.x, y, clue.z);
-    group.scale.setScalar(1.28);
+    group.scale.setScalar(1);
+    const footprint = clue.id === 'Clue_B' ? 0.88 : clue.id === 'Clue_C' ? 0.38 : 0.54;
     const shadow = new T.Mesh(
-      new T.CircleGeometry(1.62, 48),
+      new T.CircleGeometry(footprint, 40),
       new T.MeshBasicMaterial({
         map: contactShadowMap(),
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.18,
         depthWrite: false,
       })
     );
@@ -394,29 +395,20 @@ export function createCampusQuest({
     shadow.position.y = 0.012;
     shadow.name = clue.id + '_shadow';
     const ring = new T.Mesh(
-      new T.TorusGeometry(1.70, 0.026, 10, 72),
+      new T.TorusGeometry(footprint + 0.06, 0.012, 8, 64),
       new T.MeshBasicMaterial({
         color: clue.color,
         transparent: true,
-        opacity: 0.30,
+        opacity: 0.06,
         depthWrite: false,
       })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.03;
+    ring.position.y = 0.028;
     ring.name = clue.id + '_ring';
-    const glow = new T.PointLight(clue.color, 0.42, 4.4, 2);
-    glow.position.set(0, 1.15, 0);
-    glow.name = clue.id + '_glow';
-    const beam = new T.Mesh(
-      new T.CylinderGeometry(0.028, 0.09, 2.8, 12),
-      new T.MeshBasicMaterial({ color: clue.color, transparent: true, opacity: 0.045 })
-    );
-    beam.position.y = 1.85;
-    beam.name = clue.id + '_beam';
-    group.add(shadow, ring, glow, beam);
+    group.add(shadow, ring);
     root.add(group);
-    markers.push({ id: clue.id, group, item, beam, ring, glow, y });
+    markers.push({ id: clue.id, group, item, ring, y });
   }
 
   async function load() {
@@ -439,7 +431,7 @@ export function createCampusQuest({
         Clue_B: found.Clue_B,
         Clue_C: found.Clue_C,
       };
-      for (const clue of CLUES) placeClone(source, clue, groundY(clue.x, clue.z, gardenRise));
+      for (const clue of CLUES) placeClone(source, clue, groundY(clue, gardenRise));
       loaded = true;
       if (hud.error) hud.error.hidden = true;
       render();
@@ -471,12 +463,9 @@ export function createCampusQuest({
     if (unlockFlash > 0) unlockFlash -= dt;
     for (const marker of markers) {
       const found = state.collected.includes(marker.id);
-      marker.item.rotation.y = 0;
-      marker.item.position.set(0, 0.43, 0);
-      marker.beam.material.opacity = found ? 0 : 0.04 + Math.sin(pulse * 3) * 0.015;
       if (marker.ring) {
-        marker.ring.material.opacity = found ? 0 : 0.26 + Math.sin(pulse * 3.2) * 0.05;
-        marker.ring.rotation.z += dt * 0.35;
+        marker.ring.material.opacity = found ? 0 : 0.055 + Math.sin(pulse * 3.2) * 0.015;
+        marker.ring.rotation.z += dt * 0.28;
       }
     }
     const player = getPlayer();
@@ -562,9 +551,9 @@ export function createCampusQuest({
     const aspect = viewW / viewH;
     const inspectCamera = new T.PerspectiveCamera(32, aspect, 0.08, 80);
     const views = {
-      Clue_A: new T.Vector3(0.26, 0.24, 0.94),
-      Clue_B: new T.Vector3(0.42, 0.50, 0.76),
-      Clue_C: new T.Vector3(0.40, 0.16, 0.90),
+      Clue_A: new T.Vector3(0.22, 0.18, 0.96),
+      Clue_B: new T.Vector3(0.38, 0.62, 0.68),
+      Clue_C: new T.Vector3(0.42, 0.12, 0.90),
     };
     const dir = (views[marker.id] || views.Clue_A).clone().normalize();
     const corners = [];
