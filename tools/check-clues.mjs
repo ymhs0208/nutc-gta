@@ -88,6 +88,9 @@ const origin = 'http://127.0.0.1:' + port;
 const b = await browser();
 try {
   const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  // Headless SwiftShader can take several seconds per frame, and Playwright
+  // waits for a stable box before clicking the quiz buttons.
+  p.setDefaultTimeout(90000);
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
   await p.goto(origin + '/test.html', { waitUntil: 'domcontentloaded', timeout: 90000 });

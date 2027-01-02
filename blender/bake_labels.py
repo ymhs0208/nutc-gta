@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 import random
 import sys
 
@@ -14,6 +15,112 @@ FONT_TC_INDEX = 3
 
 def font(size):
     return ImageFont.truetype(FONT_PATH, int(size), index=FONT_TC_INDEX)
+
+
+def bake_library_sign(path):
+    """Orange 圖書館 LIBRARY header matching the Zhongshang 1F entrance photo."""
+    image = Image.new("RGB", (2048, 280), (214, 92, 28))
+    draw = ImageDraw.Draw(image)
+    serif_path = "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc"
+    cjk = ImageFont.truetype(serif_path, 138, index=FONT_TC_INDEX) if os.path.exists(serif_path) else font(138)
+    latin = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf", 118)
+    # The 2013 entrance photo spaces the three Chinese characters across the left half.
+    for index, char in enumerate("圖書館"):
+        draw.text((120 + index * 210, 140), char, font=cjk, fill=(42, 28, 22), anchor="mm")
+    draw.text((1928, 140), "LIBRARY", font=latin, fill=(42, 28, 22), anchor="rm")
+    image.save(path)
+    print("baked", path, image.size)
+
+
+def bake_mark100(path):
+    """Centenary 100 mark from the 2019 landmark photos.
+
+    Thick 1, two overlapping rings, blue-to-cyan fill, white rim, diamond badge.
+    """
+    w, h = 2048, 1180
+    image = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    pix = image.load()
+    # 2019 photos: the two zeros overlap into an infinity-like 00, and the
+    # campus diamond sits in the join. The 1 is a thick bar with a short flag.
+    cy, r_out, r_in = 590, 418, 196
+    cx1, cx2 = 980, 1568
+    one_x0, one_x1 = 286, 452
+    one_y0, one_y1 = 214, 1036
+    flag = [(96, 214), (452, 214), (452, 328), (286, 328), (96, 498)]
+
+    def gradient(x):
+        t = max(0.0, min(1.0, (x - 120) / 1580.0))
+        # Left ring stays deep blue; the right ring turns cyan, matching the photos.
+        return (int(8 + 22 * t), int(42 + 168 * t), int(158 + 42 * t), 255)
+
+    def in_poly(x, y, pts):
+        n = len(pts)
+        inside = False
+        j = n - 1
+        for i in range(n):
+            xi, yi = pts[i]
+            xj, yj = pts[j]
+            if ((yi > y) != (yj > y)) and (x < (xj - xi) * (y - yi) / (yj - yi + 1e-9) + xi):
+                inside = not inside
+            j = i
+        return inside
+
+    def in_one(x, y, grow=0):
+        body = one_x0 - grow <= x <= one_x1 + grow and one_y0 - grow <= y <= one_y1 + grow
+        grown_flag = [
+            (flag[0][0] - grow, flag[0][1] - grow),
+            (flag[1][0] + grow, flag[1][1] - grow),
+            (flag[2][0] + grow, flag[2][1] + grow),
+            (flag[3][0], flag[3][1] + grow),
+            (flag[4][0] - grow, flag[4][1] + grow),
+        ]
+        return body or in_poly(x, y, grown_flag if grow else flag)
+
+    def dist(x, y, cx):
+        return math.hypot(x - cx, y - cy)
+
+    rim_w = 28
+    for y in range(h):
+        for x in range(w):
+            d1, d2 = dist(x, y, cx1), dist(x, y, cx2)
+            hole = d1 <= r_in or d2 <= r_in
+            fill = (not hole) and (in_one(x, y) or d1 <= r_out or d2 <= r_out)
+            rim = (not fill) and (
+                ((not hole) and (in_one(x, y, rim_w) or r_out < d1 <= r_out + rim_w or r_out < d2 <= r_out + rim_w))
+                or (hole and (r_in - rim_w <= d1 < r_in or r_in - rim_w <= d2 < r_in))
+            )
+            if fill:
+                pix[x, y] = gradient(x)
+            elif rim:
+                pix[x, y] = (248, 248, 246, 255)
+
+    draw = ImageDraw.Draw(image)
+    dx, dy, s = 1368, 590, 156
+    draw.polygon([(dx, dy - s), (dx + s, dy), (dx, dy + s), (dx - s, dy)], fill=(248, 248, 246, 255))
+    inner = 112
+    draw.polygon([(dx, dy - inner), (dx + inner, dy), (dx, dy + inner), (dx - inner, dy)], fill=(18, 52, 124, 255))
+    core = 58
+    draw.polygon([(dx, dy - core), (dx + core, dy), (dx, dy + core), (dx - core, dy)], fill=(248, 248, 246, 255))
+    draw.rectangle((dx - 28, dy - 8, dx + 28, dy + 8), fill=(18, 52, 124, 255))
+    draw.rectangle((dx - 8, dy - 28, dx + 8, dy + 28), fill=(18, 52, 124, 255))
+    image.save(path)
+    print("baked", path, image.size)
+
+
+def bake_sign(path, text, size, fill, background, padding):
+    face = font(size)
+    fill_rgb = tuple(int(v) for v in fill.split(","))
+    bg_rgb = tuple(int(v) for v in background.split(","))
+    pad = int(padding)
+    dummy = Image.new("RGB", (8, 8))
+    box = ImageDraw.Draw(dummy).textbbox((0, 0), text, font=face)
+    image = Image.new("RGB", (box[2] - box[0] + pad * 2, box[3] - box[1] + pad * 2), bg_rgb)
+    draw = ImageDraw.Draw(image)
+    x = pad - box[0]
+    y = pad - box[1]
+    draw.text((x, y), text, font=face, fill=fill_rgb)
+    image.save(path)
+    print("baked", path, image.size)
 
 
 def bake_plaque(path, text, size, fill, background, padding):
@@ -463,6 +570,12 @@ def main():
     elif cmd == "--cover":
         color = tuple(int(v) for v in sys.argv[4].split(","))
         bake_cover(sys.argv[2], sys.argv[3], color)
+    elif cmd == "--sign":
+        bake_sign(*sys.argv[2:8])
+    elif cmd == "--library-sign":
+        bake_library_sign(sys.argv[2])
+    elif cmd == "--mark100":
+        bake_mark100(sys.argv[2])
     else:
         bake_plaque(*sys.argv[1:7])
 

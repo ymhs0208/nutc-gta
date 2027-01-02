@@ -56,7 +56,7 @@ def make_material(name, color, roughness=0.45, metallic=0.0):
     return mat
 
 
-def image_material(name, path, roughness=0.42, metallic=0.0, interpolation="Cubic", bump=0.0, extend=False):
+def image_material(name, path, roughness=0.42, metallic=0.0, interpolation="Cubic", bump=0.0, extend=False, alpha=False):
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mat.use_nodes = True
     nodes = mat.node_tree.nodes
@@ -74,6 +74,12 @@ def image_material(name, path, roughness=0.42, metallic=0.0, interpolation="Cubi
     if "Metallic" in bsdf.inputs:
         bsdf.inputs["Metallic"].default_value = metallic
     links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    if alpha:
+        links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+        mat.blend_method = "CLIP"
+        if hasattr(mat, "shadow_method"):
+            mat.shadow_method = "CLIP"
+        mat.alpha_threshold = 0.35
     if bump:
         bump_node = nodes.new("ShaderNodeBump")
         bump_node.inputs["Strength"].default_value = bump
@@ -144,6 +150,24 @@ def add_bevel(obj, width=0.012, segments=3):
     mod.limit_method = "ANGLE"
     mod.angle_limit = math.radians(30)
     bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+def orient_sign_uv(obj):
+    """Map a vertical sign so 圖書館 LIBRARY reads left-to-right from the front."""
+    mesh = obj.data
+    if not mesh.uv_layers:
+        mesh.uv_layers.new(name="UVMap")
+    uv = mesh.uv_layers.active.data
+    xs = [v.co.x for v in mesh.vertices]
+    zs = [v.co.z for v in mesh.vertices]
+    min_x, max_x = min(xs), max(xs)
+    min_z, max_z = min(zs), max(zs)
+    span_x = max(max_x - min_x, 1e-8)
+    span_z = max(max_z - min_z, 1e-8)
+    for loop in mesh.loops:
+        co = mesh.vertices[loop.vertex_index].co
+        # Front view looks from -Y, so screen-right follows +X. u=0 on the left edge.
+        uv[loop.index].uv = ((co.x - min_x) / span_x, (co.z - min_z) / span_z)
 
 
 def orient_readable_uv(obj):
@@ -380,19 +404,320 @@ def build_base(collection, mats):
     return join_named("Base", parts, collection)
 
 
+def add_heart(name, location, scale, collection, material):
+    mesh = bpy.data.meshes.new(name)
+    verts = []
+    faces = []
+    steps = 48
+    ring = []
+    for i in range(steps):
+        t = (i / steps) * math.tau
+        x = 16 * math.sin(t) ** 3
+        z = 13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)
+        ring.append((x * scale, z * scale))
+    depth = 0.11
+    for y in (-depth, depth):
+        for x, z in ring:
+            verts.append((x, y, z))
+    faces.append(list(range(steps)))
+    faces.append(list(range(steps * 2 - 1, steps - 1, -1)))
+    for i in range(steps):
+        j = (i + 1) % steps
+        faces.append([i, j, j + steps, i + steps])
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = location
+    collection.objects.link(obj)
+    if material:
+        obj.data.materials.append(material)
+    shade_smooth(obj)
+    return obj
+
+
+def add_annulus(name, location, outer, inner, depth, collection, material, steps=48):
+    mesh = bpy.data.meshes.new(name)
+    verts = []
+    faces = []
+    for y in (-depth, depth):
+        for radius in (outer, inner):
+            for i in range(steps):
+                angle = i * math.tau / steps
+                verts.append((math.cos(angle) * radius, y, math.sin(angle) * radius))
+    # 0 outer-front, 1 inner-front, 2 outer-back, 3 inner-back
+    def idx(ring, i):
+        return ring * steps + (i % steps)
+
+    for i in range(steps):
+        j = i + 1
+        faces.append([idx(0, i), idx(0, j), idx(1, j), idx(1, i)])
+        faces.append([idx(2, j), idx(2, i), idx(3, i), idx(3, j)])
+        faces.append([idx(0, i), idx(2, i), idx(2, j), idx(0, j)])
+        faces.append([idx(1, j), idx(3, j), idx(3, i), idx(1, i)])
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = location
+    collection.objects.link(obj)
+    if material:
+        obj.data.materials.append(material)
+    shade_smooth(obj)
+    return obj
+
+
+def widen_mesh(obj, factor):
+    mesh = obj.data
+    for vert in mesh.vertices:
+        vert.co.x *= factor
+    mesh.update()
+    return obj
+
+
+def sit_on(obj, z):
+    bpy.context.view_layer.update()
+    min_z = min((obj.matrix_world @ Vector(corner)).z for corner in obj.bound_box)
+    obj.location.z += z - min_z
+    return obj
+
+
+def solidify_mark(obj, thickness=0.11):
+    activate(obj)
+    mod = obj.modifiers.new("Solidify", "SOLIDIFY")
+    mod.thickness = thickness
+    mod.offset = 0.0
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    return obj
+
+
+def slab_bar(name, location, size, collection, material, rotation=(0.0, 0.0, 0.0)):
+    # A bevel on each overlapping bar left black gaps at the letter joints.
+    obj = add_cube(name, location, size, collection, material, rotation=rotation, bevel=0.0)
+    for poly in obj.data.polygons:
+        poly.use_smooth = False
+    return obj
+
+
+def add_ring_sector(name, center, radius, tube, start, end, depth, collection, material, segments=22):
+    """Extruded annular sector in the XZ plane. Angle 0 is +X, counter-clockwise."""
+    cx, cy, cz = center
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    r_out = radius + tube
+    r_in = max(0.012, radius - tube)
+    rings = []
+    for y in (cy - depth * 0.5, cy + depth * 0.5):
+        outer = []
+        inner = []
+        for i in range(segments + 1):
+            t = start + (end - start) * (i / segments)
+            outer.append(bm.verts.new((cx + math.cos(t) * r_out, y, cz + math.sin(t) * r_out)))
+            inner.append(bm.verts.new((cx + math.cos(t) * r_in, y, cz + math.sin(t) * r_in)))
+        rings.append((outer, inner))
+    (front_out, front_in), (back_out, back_in) = rings
+    for i in range(segments):
+        bm.faces.new((front_out[i], front_out[i + 1], front_in[i + 1], front_in[i]))
+        bm.faces.new((back_out[i], back_in[i], back_in[i + 1], back_out[i + 1]))
+        bm.faces.new((front_out[i], back_out[i], back_out[i + 1], front_out[i + 1]))
+        bm.faces.new((front_in[i], front_in[i + 1], back_in[i + 1], back_in[i]))
+    bm.faces.new((front_out[0], front_in[0], back_in[0], back_out[0]))
+    bm.faces.new((front_out[-1], back_out[-1], back_in[-1], front_in[-1]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return finish(obj, collection, material, bevel=0.0, smooth=False, box_uv=True)
+
+
+def slab_letter(kind, prefix, x, y, z0, height, stroke, depth, collection, material):
+    """Custom wide slab letters matching the 2019 I ❤ NTCUST landmark photo."""
+    parts = []
+    top = z0 + height
+    mid = z0 + height * 0.5
+    tube = stroke * 0.5
+    # Serifs sit slightly in front of the stems. Coplanar overlaps z-fight into black patches.
+    y_face = y - 0.012
+    depth_face = depth + 0.016
+    if kind == "I":
+        serif = stroke * 2.35
+        parts.append(slab_bar(prefix + "_stem", (x, y, mid), (stroke * 1.05, depth, height - stroke * 0.55), collection, material))
+        parts.append(slab_bar(prefix + "_top", (x, y_face, top - stroke * 0.38), (serif, depth_face, stroke * 0.76), collection, material))
+        parts.append(slab_bar(prefix + "_bot", (x, y_face, z0 + stroke * 0.38), (serif, depth_face, stroke * 0.76), collection, material))
+    elif kind == "N":
+        span = height * 0.78
+        foot = stroke * 1.55
+        parts.append(slab_bar(prefix + "_l", (x - span * 0.5, y, mid), (stroke, depth, height), collection, material))
+        parts.append(slab_bar(prefix + "_r", (x + span * 0.5, y, mid), (stroke, depth, height), collection, material))
+        parts.append(slab_bar(prefix + "_lf", (x - span * 0.5, y_face, z0 + stroke * 0.28), (foot, depth_face, stroke * 0.56), collection, material))
+        parts.append(slab_bar(prefix + "_rf", (x + span * 0.5, y_face, z0 + stroke * 0.28), (foot, depth_face, stroke * 0.56), collection, material))
+        parts.append(slab_bar(prefix + "_lt", (x - span * 0.5, y_face, top - stroke * 0.28), (foot, depth_face, stroke * 0.56), collection, material))
+        parts.append(slab_bar(prefix + "_rt", (x + span * 0.5, y_face, top - stroke * 0.28), (foot, depth_face, stroke * 0.56), collection, material))
+        diag = math.hypot(span, height - stroke * 0.4)
+        # Negative Y rotation sends the top of the stem toward -X, so the N
+        # diagonal runs from the upper left post down to the lower right post.
+        angle = -math.atan2(span, height - stroke * 0.4)
+        parts.append(
+            slab_bar(
+                prefix + "_d",
+                (x, y - 0.018, mid),
+                (stroke * 0.96, depth + 0.02, diag),
+                collection,
+                material,
+                rotation=(0.0, angle, 0.0),
+            )
+        )
+    elif kind == "T":
+        cap = height * 0.92
+        parts.append(slab_bar(prefix + "_top", (x, y_face, top - stroke * 0.46), (cap, depth_face, stroke * 0.92), collection, material))
+        parts.append(slab_bar(prefix + "_tl", (x - cap * 0.5, y_face - 0.004, top - stroke * 1.05), (stroke * 0.72, depth_face + 0.006, stroke * 1.15), collection, material))
+        parts.append(slab_bar(prefix + "_tr", (x + cap * 0.5, y_face - 0.004, top - stroke * 1.05), (stroke * 0.72, depth_face + 0.006, stroke * 1.15), collection, material))
+        parts.append(slab_bar(prefix + "_stem", (x, y, z0 + (height - stroke) * 0.5), (stroke * 1.05, depth, height - stroke), collection, material))
+        parts.append(slab_bar(prefix + "_foot", (x, y_face, z0 + stroke * 0.32), (stroke * 1.85, depth_face, stroke * 0.64), collection, material))
+    elif kind == "C":
+        radius = (height - stroke) * 0.5
+        parts.append(
+            add_ring_sector(
+                prefix + "_c",
+                (x, y - 0.006, mid),
+                radius,
+                tube,
+                math.radians(42),
+                math.radians(318),
+                depth,
+                collection,
+                material,
+            )
+        )
+    elif kind == "U":
+        span = height * 0.70
+        radius = span * 0.5
+        stem_h = height - radius
+        parts.append(slab_bar(prefix + "_l", (x - span * 0.5, y, z0 + radius + stem_h * 0.5), (stroke, depth, stem_h), collection, material))
+        parts.append(slab_bar(prefix + "_r", (x + span * 0.5, y, z0 + radius + stem_h * 0.5), (stroke, depth, stem_h), collection, material))
+        parts.append(
+            add_ring_sector(
+                prefix + "_u",
+                (x, y - 0.006, z0 + radius),
+                radius,
+                tube,
+                math.radians(180),
+                math.radians(360),
+                depth,
+                collection,
+                material,
+            )
+        )
+    elif kind == "S":
+        # Upper bowl opens to the lower right; lower bowl opens to the upper left.
+        radius = height * 0.27
+        parts.append(
+            add_ring_sector(
+                prefix + "_su",
+                (x, y - 0.006, top - radius - tube * 0.2),
+                radius,
+                tube,
+                math.radians(28),
+                math.radians(208),
+                depth,
+                collection,
+                material,
+                segments=20,
+            )
+        )
+        parts.append(
+            add_ring_sector(
+                prefix + "_sl",
+                (x, y - 0.006, z0 + radius + tube * 0.2),
+                radius,
+                tube,
+                math.radians(208),
+                math.radians(388),
+                depth,
+                collection,
+                material,
+                segments=20,
+            )
+        )
+    return parts
+
+
 def build_clue_a(collection, mats):
-    """Low garden memorial stone with a bronze campus-name plate, real-world scale."""
+    """Sanmin gate landmark from the 2019 centenary photos and the 2022 gate view.
+
+    Front: wide white slab NTCUST on a low bright-green turf base, I standing on
+    the N, large red heart, clipped hedge, and the blue-to-cyan 100 with the
+    campus diamond. Letters face the street.
+    """
+    base_h = 0.28
+    letter_h = 1.04
+    y_letter = -0.36
+    hedge = mats["hedge_leaf"]
     parts = [
-        add_cube("A_foot", (0, 0.02, 0.06), (1.02, 0.58, 0.12), collection, mats["stone_dark"], bevel=0.016, project=True),
-        add_cube("A_foot_lip", (0, 0.02, 0.128), (0.92, 0.50, 0.028), collection, mats["stone"], bevel=0.006, project=True),
-        add_cube("A_body", (0, 0.01, 0.58), (0.88, 0.32, 0.88), collection, mats["stone"], bevel=0.018, project=True),
-        add_cube("A_cap", (0, 0.01, 1.06), (0.98, 0.38, 0.08), collection, mats["stone_dark"], bevel=0.012, project=True),
-        add_cube("A_plate_back", (0, -0.162, 0.64), (0.62, 0.016, 0.26), collection, mats["bronze_dark"], bevel=0.003),
-        add_cube("A_plate", (0, -0.174, 0.64), (0.58, 0.012, 0.22), collection, mats["bronze"], bevel=0.002),
-        add_label_plane("A_title", (0, -0.182, 0.64), (0.56, 0.18), collection, mats["label_gate"]),
-        add_cube("A_screw_l", (-0.26, -0.182, 0.64), (0.016, 0.008, 0.016), collection, mats["bronze_dark"], bevel=0.001),
-        add_cube("A_screw_r", (0.26, -0.182, 0.64), (0.016, 0.008, 0.016), collection, mats["bronze_dark"], bevel=0.001),
+        add_cube("A_plinth", (0.06, 0.04, base_h * 0.5), (9.55, 1.28, base_h), collection, mats["turf"], bevel=0.008),
+        add_cube("A_plinth_lip", (0.06, -0.60, 0.022), (9.55, 0.04, 0.044), collection, mats["hedge_dark"], bevel=0.002),
+        # 2019 photos: a clipped dark hedge behind the letters, in front of the 100.
+        add_cube("A_hedge", (0.82, 0.50, base_h + 0.62), (6.15, 0.48, 1.24), collection, hedge, bevel=0.012, project=True),
+        add_cube("A_hedge_top", (0.82, 0.48, base_h + 1.26), (6.08, 0.52, 0.08), collection, hedge, bevel=0.012, project=True),
     ]
+    # Clipped clumps keep the hedge from reading as a perfectly flat board.
+    for i, x in enumerate((-1.85, -1.15, -0.42, 0.32, 1.06, 1.78, 2.48)):
+        parts.append(
+            add_uv_sphere(
+                f"A_hedge_leaf_{i}",
+                (x, 0.46, base_h + 1.22),
+                0.15,
+                collection,
+                hedge,
+                segments=10,
+                rings=6,
+            )
+        )
+    mark = add_label_plane("A_mark100", (1.18, 0.82, 2.68), (5.72, 3.18), collection, mats["mark100"])
+    solidify_mark(mark, 0.14)
+    orient_sign_uv(mark)
+    parts.append(mark)
+
+    widths = {"N": 1.22, "T": 1.08, "C": 1.12, "U": 1.16, "S": 1.02}
+    cursor = -4.58
+    n_center = None
+    gap = 0.055
+    stroke = 0.27
+    depth = 0.22
+    for index, kind in enumerate("NTCUST"):
+        width = widths[kind]
+        center = cursor + width * 0.5
+        parts.extend(
+            slab_letter(kind, f"A_{kind}{index}", center, y_letter, base_h - 0.01, letter_h, stroke, depth, collection, mats["letter"])
+        )
+        if kind == "N" and n_center is None:
+            n_center = center
+        cursor += width + gap
+
+    parts.extend(
+        slab_letter("I", "A_I", n_center + 0.02, y_letter - 0.02, base_h + letter_h - 0.02, 1.46, 0.30, 0.23, collection, mats["letter"])
+    )
+
+    # Photo: the heart sits between the I and the 100, overlapping both.
+    heart = add_heart("A_heart", (n_center + 1.58, y_letter - 0.28, base_h + letter_h + 0.54), 0.068, collection, mats["heart"])
+    parts.append(heart)
+    for i, x in enumerate((-3.45, -1.15, 1.25, 3.55)):
+        parts.append(add_cube(f"A_lamp_{i}", (x, -0.52, 0.045), (0.16, 0.10, 0.07), collection, mats["lamp"], bevel=0.003))
+        parts.append(
+            add_cube(
+                f"A_lamp_head_{i}",
+                (x, -0.60, 0.10),
+                (0.11, 0.06, 0.05),
+                collection,
+                mats["lamp_glow"],
+                rotation=(math.radians(-32), 0, 0),
+                bevel=0.002,
+            )
+        )
     return join_named("Clue_A", parts, collection)
 
 
@@ -669,6 +994,45 @@ def orient_cover_uv(obj):
 
 
 def build_clue_b(collection, mats):
+    """Zhongshang 1F library entrance from the 2013 Commons photo.
+
+    Orange header 圖書館 LIBRARY, tall orange left column, silver-framed
+    glass doors with three horizontal rails, left glass wall, polished floor.
+    """
+    parts = [
+        add_cube("B_sill_stone", (0.10, 0.02, 0.012), (6.55, 1.28, 0.024), collection, mats["stone_dark"], bevel=0.002, project=True),
+        add_cube("B_column", (-2.48, 0.04, 2.22), (0.72, 0.62, 4.44), collection, mats["library_orange"], bevel=0.006),
+        add_cube("B_header_wrap", (-2.48, 0.04, 3.08), (0.78, 0.66, 0.54), collection, mats["library_orange"], bevel=0.004),
+        add_cube("B_header", (0.42, 0.02, 3.08), (5.18, 0.24, 0.54), collection, mats["library_orange"], bevel=0.004),
+        # Sign plane matches the 2048x280 texture so 圖書館 is not squashed.
+        add_label_plane("B_sign", (0.42, -0.14, 3.08), (4.92, 0.52), collection, mats["label_library"]),
+        add_cube("B_wall_l", (-3.28, 0.08, 1.58), (0.42, 0.20, 3.16), collection, mats["stone_trim"], bevel=0.006, project=True),
+        add_cube("B_side_glass", (-3.18, -0.04, 1.42), (0.86, 0.014, 2.52), collection, mats["glass"], bevel=0.0),
+        add_cube("B_side_stile_l", (-3.58, -0.02, 1.42), (0.05, 0.05, 2.58), collection, mats["silver"], bevel=0.002),
+        add_cube("B_side_stile_r", (-2.78, -0.02, 1.42), (0.05, 0.05, 2.58), collection, mats["silver"], bevel=0.002),
+        add_cube("B_side_rail_t", (-3.18, -0.04, 2.64), (0.86, 0.04, 0.05), collection, mats["silver"], bevel=0.002),
+        add_cube("B_side_rail_m", (-3.18, -0.04, 1.42), (0.86, 0.03, 0.04), collection, mats["silver"], bevel=0.002),
+        add_cube("B_camera", (-3.42, -0.10, 2.86), (0.10, 0.10, 0.08), collection, mats["lamp"], bevel=0.002),
+        add_cube("B_monitor", (0.55, -0.18, 3.52), (0.62, 0.05, 0.32), collection, mats["lamp"], bevel=0.003),
+    ]
+    door_w = 1.18
+    left = -2.08
+    for i in range(5):
+        x = left + i * door_w
+        parts.append(add_cube(f"B_stile_{i}", (x, -0.02, 1.36), (0.13, 0.09, 2.66), collection, mats["silver"], bevel=0.002))
+    parts.append(add_cube("B_headrail", (0.16, -0.02, 2.66), (4.80, 0.09, 0.11), collection, mats["silver"], bevel=0.002))
+    parts.append(add_cube("B_sill", (0.16, -0.02, 0.07), (4.80, 0.096, 0.12), collection, mats["silver"], bevel=0.002))
+    for rail, z in enumerate((0.72, 1.34, 1.96)):
+        parts.append(add_cube(f"B_rail_{rail}", (0.16, -0.052, z), (4.68, 0.062, 0.084), collection, mats["silver"], bevel=0.002))
+    for i in range(4):
+        x = left + door_w * 0.5 + i * door_w
+        parts.append(add_cube(f"B_glass_{i}", (x, -0.01, 1.36), (1.10, 0.012, 2.54), collection, mats["glass"], bevel=0.0))
+        parts.append(add_cube(f"B_handle_{i}", (x + 0.42, -0.06, 1.18), (0.032, 0.036, 0.40), collection, mats["silver"], bevel=0.002))
+    orient_sign_uv(next(obj for obj in parts if obj.name == "B_sign"))
+    return join_named("Clue_B", parts, collection)
+
+
+def build_clue_b_unused(collection, mats):
     """Outdoor reading table with an open book and a short stack of hardcovers."""
     tilt = math.radians(7)
     top_z = 0.742
@@ -773,26 +1137,25 @@ def hoop_net(collection, material, rim_y, rim_z):
 
 
 def build_clue_c(collection, mats):
-    """Ground-mounted outdoor hoop at regulation rim height, ball resting nearby."""
-    ball_r = 0.12
-    rim_y, rim_z = -0.42, 3.05
-    board_z = 3.42
+    """Ground-mounted outdoor hoop at regulation rim height, facing the court."""
+    rim_y, rim_z = -0.46, 3.05
+    board_z = 3.50
     parts = [
-        add_cylinder("C_footing", (0, 0.18, 0.035), 0.20, 0.07, collection, mats["stone_dark"], vertices=20, bevel=0.006, project=True),
-        add_cylinder("C_pole", (0, 0.18, 1.78), 0.068, 3.42, collection, mats["navy"], vertices=20, bevel=0.004),
-        add_cube("C_arm", (0, -0.08, 3.48), (0.06, 0.56, 0.055), collection, mats["navy"], bevel=0.004),
-        add_cube("C_brace", (0, 0.02, 3.22), (0.04, 0.36, 0.04), collection, mats["navy"], rotation=(math.radians(38), 0, 0), bevel=0.003),
-        add_cube("C_board_frame", (0, -0.34, board_z), (1.80, 0.06, 1.05), collection, mats["navy"], bevel=0.006),
-        add_cube("C_board", (0, -0.375, board_z), (1.68, 0.028, 0.96), collection, mats["cream"], bevel=0.003),
-        add_cube("C_board_top", (0, -0.392, board_z + 0.40), (1.52, 0.008, 0.02), collection, mats["navy"], bevel=0.001),
-        add_cube("C_board_left", (-0.76, -0.392, board_z), (0.02, 0.008, 0.78), collection, mats["navy"], bevel=0.001),
-        add_cube("C_board_right", (0.76, -0.392, board_z), (0.02, 0.008, 0.78), collection, mats["navy"], bevel=0.001),
-        add_cube("C_target_outer", (0, -0.394, rim_z + 0.30), (0.59, 0.012, 0.45), collection, mats["orange"], bevel=0.002),
-        add_cube("C_target_inner", (0, -0.402, rim_z + 0.30), (0.45, 0.010, 0.32), collection, mats["cream"], bevel=0.002),
-        add_torus("C_rim", (0, rim_y, rim_z), 0.228, 0.016, collection, mats["orange"], major_seg=36, minor_seg=10),
-        add_cube("C_bracket", (0, -0.36, rim_z), (0.08, 0.14, 0.03), collection, mats["navy"], bevel=0.003),
+        add_cube("C_footing", (0, 0.22, 0.05), (0.56, 0.56, 0.10), collection, mats["stone_dark"], bevel=0.008, project=True),
+        add_cylinder("C_pole", (0, 0.22, 1.84), 0.095, 3.56, collection, mats["pole_dark"], vertices=20, bevel=0.003),
+        add_cube("C_arm", (0, -0.10, 3.52), (0.09, 0.68, 0.07), collection, mats["pole_dark"], bevel=0.003),
+        add_cube("C_brace", (0, 0.04, 3.24), (0.045, 0.42, 0.045), collection, mats["pole_dark"], rotation=(math.radians(36), 0, 0), bevel=0.002),
+        add_cube("C_board_frame", (0, -0.40, board_z), (1.82, 0.055, 1.08), collection, mats["pole_dark"], bevel=0.005),
+        add_cube("C_board", (0, -0.432, board_z), (1.70, 0.024, 0.98), collection, mats["cream"], bevel=0.002),
+        add_cube("C_board_top", (0, -0.446, board_z + 0.42), (1.54, 0.008, 0.022), collection, mats["orange"], bevel=0.001),
+        add_cube("C_board_bot", (0, -0.446, board_z - 0.42), (1.54, 0.008, 0.022), collection, mats["orange"], bevel=0.001),
+        add_cube("C_board_left", (-0.77, -0.446, board_z), (0.022, 0.008, 0.84), collection, mats["orange"], bevel=0.001),
+        add_cube("C_board_right", (0.77, -0.446, board_z), (0.022, 0.008, 0.84), collection, mats["orange"], bevel=0.001),
+        add_cube("C_target_outer", (0, -0.448, rim_z + 0.30), (0.61, 0.010, 0.46), collection, mats["orange"], bevel=0.001),
+        add_cube("C_target_inner", (0, -0.454, rim_z + 0.30), (0.47, 0.008, 0.33), collection, mats["cream"], bevel=0.001),
+        add_torus("C_rim", (0, rim_y, rim_z), 0.229, 0.017, collection, mats["orange"], major_seg=36, minor_seg=10),
+        add_cube("C_bracket", (0, -0.40, rim_z), (0.09, 0.16, 0.028), collection, mats["pole_dark"], bevel=0.002),
         *hoop_net(collection, mats["net"], rim_y, rim_z),
-        add_uv_sphere("C_ball", (0.38, -0.22, ball_r), ball_r, collection, mats["ball"], segments=48, rings=24),
     ]
     return join_named("Clue_C", parts, collection)
 
@@ -862,6 +1225,9 @@ def load_materials():
             "36",
         ]
     )
+    bake(["--library-sign", os.path.join(TEXTURE_DIR, "library-sign.png")])
+    bake(["--mark100", os.path.join(TEXTURE_DIR, "mark100.png")])
+    bake(["--foliage", os.path.join(TEXTURE_DIR, "foliage.png")])
     mats = {
         "navy": make_material("NUTC_Navy", (0.08, 0.15, 0.27), roughness=0.32, metallic=0.16),
         "gold": make_material("NUTC_Gold", (0.84, 0.66, 0.24), roughness=0.24, metallic=0.86),
@@ -895,7 +1261,39 @@ def load_materials():
         ),
         "net": make_material("NUTC_Net", (0.93, 0.91, 0.86), roughness=0.62),
         "label_gate": image_material("NUTC_LabelGate", os.path.join(TEXTURE_DIR, "gate-plaque.png"), roughness=0.36, interpolation="Linear", extend=True),
+        "label_library": image_material("NUTC_LabelLibrary", os.path.join(TEXTURE_DIR, "library-sign.png"), roughness=0.38, interpolation="Linear", extend=True),
+        "mark100": image_material("NUTC_Mark100", os.path.join(TEXTURE_DIR, "mark100.png"), roughness=0.34, interpolation="Linear", extend=True, alpha=True),
+        "hedge": make_material("NUTC_Hedge", (0.02, 0.11, 0.05), roughness=0.84),
+        "hedge_dark": make_material("NUTC_HedgeDark", (0.010, 0.042, 0.022), roughness=0.88),
+        "hedge_leaf": image_material(
+            "NUTC_HedgeLeaf",
+            os.path.join(TEXTURE_DIR, "foliage.png"),
+            roughness=0.78,
+            bump=0.22,
+        ),
+        "turf": make_material("NUTC_Turf", (0.035, 0.20, 0.07), roughness=0.82),
+        "letter": make_material("NUTC_Letter", (0.96, 0.96, 0.94), roughness=0.38),
+        "heart": make_material("NUTC_Heart", (0.78, 0.01, 0.04), roughness=0.26),
+        "mark_blue": make_material("NUTC_MarkBlue", (0.05, 0.22, 0.62), roughness=0.30),
+        "mark_cyan": make_material("NUTC_MarkCyan", (0.10, 0.62, 0.70), roughness=0.30),
+        "mark_navy": make_material("NUTC_MarkNavy", (0.07, 0.16, 0.42), roughness=0.34),
+        "lamp": make_material("NUTC_Lamp", (0.08, 0.08, 0.09), roughness=0.46, metallic=0.35),
+        "lamp_glow": make_material("NUTC_LampGlow", (0.96, 0.90, 0.72), roughness=0.28),
+        "court_green": make_material("NUTC_CourtGreen", (0.22, 0.39, 0.32), roughness=0.42, metallic=0.12),
+        "pole_dark": make_material("NUTC_PoleDark", (0.16, 0.18, 0.17), roughness=0.46, metallic=0.28),
+        "library_orange": make_material("NUTC_LibraryOrange", (0.86, 0.32, 0.05), roughness=0.38),
+        "glass": make_material("NUTC_Glass", (0.78, 0.86, 0.88), roughness=0.04, metallic=0.02),
+        "silver": make_material("NUTC_Silver", (0.90, 0.91, 0.93), roughness=0.14, metallic=0.88),
     }
+    heart = mats["heart"]
+    heart_bsdf = principled(heart)
+    set_input(heart_bsdf, ("Emission Color", "Emission"), (0.72, 0.02, 0.04, 1.0))
+    set_input(heart_bsdf, ("Emission Strength",), 0.18)
+    glass = mats["glass"]
+    glass.blend_method = "BLEND"
+    bsdf = principled(glass)
+    set_input(bsdf, ("Alpha",), 0.22)
+    set_input(bsdf, ("Transmission Weight", "Transmission"), 0.86)
     return mats
 
 

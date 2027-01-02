@@ -26,7 +26,8 @@ def recompress_glb(path):
         chunk = blob[start : start + view["byteLength"]]
         image = image_views.get(index)
         image_name = (image.get("name") or "") if image is not None else ""
-        if image is not None and "leaf" not in image_name:
+        keep_png = image is not None and any(token in image_name for token in ("leaf", "mark100", "library-sign"))
+        if image is not None and not keep_png:
             picture = Image.open(io.BytesIO(chunk)).convert("RGB")
             out = io.BytesIO()
             if "basketball" in image_name and "normal" not in image_name:
@@ -43,15 +44,30 @@ def recompress_glb(path):
             picture.save(out, format="JPEG", quality=quality, optimize=True)
             chunk = out.getvalue()
             image["mimeType"] = "image/jpeg"
+        elif keep_png:
+            picture = Image.open(io.BytesIO(chunk))
+            if "mark100" in image_name and max(picture.size) > 1536:
+                picture.thumbnail((1536, 1536), Image.Resampling.LANCZOS)
+            if picture.mode != "RGBA" and "mark100" in image_name:
+                picture = picture.convert("RGBA")
+            out = io.BytesIO()
+            picture.save(out, format="PNG", optimize=True)
+            chunk = out.getvalue()
+            image["mimeType"] = "image/png"
         pad = (4 - (len(rebuilt) % 4)) % 4
         rebuilt.extend(b"\x00" * pad)
         view["byteOffset"] = len(rebuilt)
         view["byteLength"] = len(chunk)
         rebuilt.extend(chunk)
     for material in gltf.get("materials", []):
-        if material.get("alphaMode") == "BLEND" and "Leaf" in (material.get("name") or ""):
+        name = material.get("name") or ""
+        if material.get("alphaMode") == "BLEND" and "Leaf" in name:
             material["alphaMode"] = "MASK"
             material["alphaCutoff"] = 0.35
+        if "Mark100" in name:
+            material["alphaMode"] = "MASK"
+            material["alphaCutoff"] = 0.35
+            material["doubleSided"] = True
     gltf["buffers"][0]["byteLength"] = len(rebuilt)
     json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
     json_pad = (4 - (len(json_bytes) % 4)) % 4

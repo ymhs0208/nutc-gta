@@ -7,32 +7,32 @@ export const CLUES = [
   {
     id: 'Clue_A',
     short: 'A',
-    name: '校名石碑',
-    place: '三民路正門花園',
-    x: -6.55,
-    z: -15.85,
+    name: 'I ❤ NTCUST 地標字',
+    place: '三民路正門內廣場',
+    x: 0.15,
+    z: -11.35,
     yaw: 0,
-    lift: 0.035,
+    lift: 0.02,
     color: '#7ad7c7',
   },
   {
     id: 'Clue_B',
     short: 'B',
-    name: '閱覽桌書冊',
-    place: '中商大樓圖書館前',
-    x: 52.15,
-    z: -177.55,
-    yaw: 0.12,
+    name: '圖書館入口',
+    place: '中商大樓圖書館入口',
+    x: 62.69,
+    z: -197.9,
+    yaw: -Math.PI / 2,
     color: '#8eb4ff',
   },
   {
     id: 'Clue_C',
     short: 'C',
-    name: '體育館籃球架',
-    place: '體育館西側步道',
-    x: 53.35,
-    z: -62.85,
-    yaw: -0.55,
+    name: '室外籃球架',
+    place: '昌明樓與翰英樓之間的籃球場',
+    x: -17.15,
+    z: -158.81,
+    yaw: Math.PI / 2,
     color: '#ffb15a',
   },
 ];
@@ -58,33 +58,33 @@ function contactShadowMap() {
 
 const QUESTIONS = {
   'Clue_A,Clue_B': {
-    prompt: '你找到「校名石碑」和「閱覽桌書冊」。這兩件線索分別放在三民校區哪裡？',
+    prompt: '你找到「I ❤ NTCUST 地標字」和「圖書館入口」。這兩件線索分別放在三民校區哪裡？',
     choices: [
-      { id: 'ab', text: '正門花園、中商大樓圖書館前', correct: true },
-      { id: 'ac', text: '正門花園、體育館西側', correct: false },
-      { id: 'bc', text: '圖書館前、體育館西側', correct: false },
+      { id: 'ab', text: '正門內廣場、中商大樓圖書館入口', correct: true },
+      { id: 'ac', text: '正門內廣場、昌明樓與翰英樓之間的籃球場', correct: false },
+      { id: 'bc', text: '圖書館入口、昌明樓與翰英樓之間的籃球場', correct: false },
     ],
   },
   'Clue_A,Clue_C': {
-    prompt: '你找到「校名石碑」和「體育館籃球架」。這兩件線索分別對應哪兩處？',
+    prompt: '你找到「I ❤ NTCUST 地標字」和「室外籃球架」。這兩件線索分別對應哪兩處？',
     choices: [
-      { id: 'ac', text: '三民路正門花園、體育館西側步道', correct: true },
-      { id: 'ab', text: '正門花園、中商大樓圖書館前', correct: false },
-      { id: 'bc', text: '圖書館前、田徑場跑道', correct: false },
+      { id: 'ac', text: '三民路正門內廣場、昌明樓與翰英樓之間的籃球場', correct: true },
+      { id: 'ab', text: '正門內廣場、中商大樓圖書館入口', correct: false },
+      { id: 'bc', text: '圖書館入口、田徑場跑道', correct: false },
     ],
   },
   'Clue_B,Clue_C': {
-    prompt: '你找到「閱覽桌書冊」和「體育館籃球架」。哪一項配對正確？',
+    prompt: '你找到「圖書館入口」和「室外籃球架」。哪一項配對正確？',
     choices: [
-      { id: 'bc', text: '閱覽桌書冊在中商大樓前，籃球架在體育館西側', correct: true },
-      { id: 'ab', text: '書冊在正門，籃球架在圖書館前', correct: false },
-      { id: 'ac', text: '書冊在體育館，籃球架在正門', correct: false },
+      { id: 'bc', text: '圖書館入口在中商大樓，籃球架在昌明樓與翰英樓之間的球場', correct: true },
+      { id: 'ab', text: '圖書館入口在正門，籃球架在圖書館前', correct: false },
+      { id: 'ac', text: '圖書館入口在球場，籃球架在正門', correct: false },
     ],
   },
   'Clue_A,Clue_B,Clue_C': {
-    prompt: '三件線索都找到了。哪一項同時符合正門、圖書館與體育館？',
+    prompt: '三件線索都找到了。哪一項同時符合正門、圖書館與球場？',
     choices: [
-      { id: 'abc', text: '正門校名石碑、圖書館閱覽桌書冊、體育館籃球架', correct: true },
+      { id: 'abc', text: '正門 I ❤ NTCUST 地標字、圖書館入口、昌明樓與翰英樓之間的籃球架', correct: true },
       { id: 'swap', text: '正門籃球架、圖書館石碑、體育館書冊', correct: false },
       { id: 'gate', text: '三件線索都放在三民路正門', correct: false },
     ],
@@ -295,6 +295,14 @@ export function createCampusQuest({
       marker.group.traverse((node) => {
         if (!node.isMesh || !node.material) return;
         if (/_(ring|shadow)$/.test(node.name || '')) return;
+        // Library glass must stay see-through. Forcing opacity 1 turns the doors into a grey slab.
+        if (/glass/i.test(node.material.name || '')) {
+          node.material.transparent = true;
+          node.material.depthWrite = false;
+          node.material.opacity = found ? 0.10 : 0.18;
+          node.material.side = T.DoubleSide;
+          return;
+        }
         node.material.transparent = found;
         node.material.opacity = found ? 0.55 : 1;
       });
@@ -368,10 +376,24 @@ export function createCampusQuest({
         node.material.normalMap.colorSpace = T.NoColorSpace;
         node.material.normalMap.anisotropy = 8;
       }
-      if (node.material.transparent || node.material.alphaTest > 0) {
+      const glass = /glass/i.test(node.material.name || '');
+      const cutout = /mark100/i.test(node.material.name || '');
+      const label = /label/i.test(node.material.name || '');
+      if (cutout) {
         node.material.side = T.DoubleSide;
-        node.material.alphaTest = Math.max(node.material.alphaTest || 0, 0.35);
+        node.material.transparent = false;
+        node.material.alphaTest = 0.4;
         node.material.depthWrite = true;
+        node.material.opacity = 1;
+      } else if (glass || node.material.transparent || node.material.alphaTest > 0) {
+        node.material.side = T.DoubleSide;
+        node.material.transparent = true;
+        node.material.depthWrite = false;
+      } else {
+        node.material.transparent = false;
+        node.material.opacity = 1;
+        node.material.depthWrite = true;
+        node.material.side = label ? T.DoubleSide : T.FrontSide;
       }
     };
     item.traverse(polish);
@@ -381,7 +403,7 @@ export function createCampusQuest({
     group.add(item);
     group.position.set(clue.x, y, clue.z);
     group.scale.setScalar(1);
-    const footprint = clue.id === 'Clue_B' ? 0.88 : clue.id === 'Clue_C' ? 0.38 : 0.54;
+    const footprint = clue.id === 'Clue_B' ? 1.35 : clue.id === 'Clue_C' ? 0.55 : 1.55;
     const shadow = new T.Mesh(
       new T.CircleGeometry(footprint, 40),
       new T.MeshBasicMaterial({
@@ -395,11 +417,11 @@ export function createCampusQuest({
     shadow.position.y = 0.012;
     shadow.name = clue.id + '_shadow';
     const ring = new T.Mesh(
-      new T.TorusGeometry(footprint + 0.06, 0.012, 8, 64),
+      new T.TorusGeometry(footprint + 0.08, 0.028, 8, 64),
       new T.MeshBasicMaterial({
         color: clue.color,
         transparent: true,
-        opacity: 0.06,
+        opacity: 0.16,
         depthWrite: false,
       })
     );
@@ -464,7 +486,7 @@ export function createCampusQuest({
     for (const marker of markers) {
       const found = state.collected.includes(marker.id);
       if (marker.ring) {
-        marker.ring.material.opacity = found ? 0 : 0.055 + Math.sin(pulse * 3.2) * 0.015;
+        marker.ring.material.opacity = found ? 0 : 0.14 + Math.sin(pulse * 3.2) * 0.04;
         marker.ring.rotation.z += dt * 0.28;
       }
     }
@@ -551,8 +573,8 @@ export function createCampusQuest({
     const aspect = viewW / viewH;
     const inspectCamera = new T.PerspectiveCamera(32, aspect, 0.08, 80);
     const views = {
-      Clue_A: new T.Vector3(0.22, 0.18, 0.96),
-      Clue_B: new T.Vector3(0.38, 0.62, 0.68),
+      Clue_A: new T.Vector3(0.18, 0.22, 0.96),
+      Clue_B: new T.Vector3(0.22, 0.18, 0.96),
       Clue_C: new T.Vector3(0.42, 0.12, 0.90),
     };
     const dir = (views[marker.id] || views.Clue_A).clone().normalize();

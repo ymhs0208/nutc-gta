@@ -87,12 +87,7 @@ const court = mat(0xffffff, {
       c.stroke();
       c.restore();
     }
-    c.font = 'bold .74px Arial';
-    c.textAlign = 'center';
-    c.fillStyle = '#fff8dc';
-    c.fillText('NUTC', 0, -0.17);
-    c.font = 'bold .365px Arial';
-    c.fillText('TAICHUNG  TECH', 0, 0.61);
+    // Official gym photos show a plain wood floor and painted court lines.
     c.resetTransform();
     // Soft overhead light pools and lengthwise reflections in the varnished boards.
     for (const x of [0.106, 0.367, 0.633, 0.894])
@@ -164,22 +159,9 @@ function tier(g, put, block, sign, x, z, angle, w, base) {
   bar(0.078, 5.737, 0.074, w, 0.069, cream);
   bar(0.078, 5.058, 0.047, w, 0.055, cream);
   for (let j = 0; j < w / 0.272; j++) box(b, j * 0.272 - w / 2, 5.149, 0.075, 0.037, 1.135, 0.048, white);
-  const colors = ['#477e99', '#9c7936', '#33855c', '#743768', '#22497f'];
-  const num = Math.floor(w / 5);
-  for (let j = 0; j < num; j++) {
-    const X = (w / num) * (j + 0.5) - w / 2;
-    sign(
-      b,
-      X,
-      4.592,
-      0.122,
-      w / num - 0.057,
-      0.676,
-      j % 2 ? '國 立 臺 中 科 技 大 學' : 'TAICHUNG    TECH',
-      colors[(base + j) % 5],
-      '#fff7e1'
-    );
-  }
+  // Official gym photos show a plain balcony fascia, without repeating school-name banners.
+  void sign;
+  void vertical;
 }
 export function sportsHall(ctx) {
   const { g, i, block, put, edge, wall, sign } = ctx;
@@ -278,11 +260,13 @@ export function sportsHall(ctx) {
       for (let j = 0; j < 7; j++) box(g, s * 12.927, 0.41 + j * 0.474, z, 0.116, 0.071, 3.867, 0x454849);
     }
     if (s === -1) {
-      const banner = group(g, 0, 0, -21.354);
-      box(banner, 0, 9.468, 0, 6.54, 4.034, 0.062, white);
-      sign(banner, 0, 10.93, 0.044, 5.595, 0.666, '國立臺中科技大學', '#e8e8dd', '#171a39');
-      sign(banner, 0, 9.64, 0.044, 6.271, 1.617, 'TAICHUNG', '#e8e8dd', '#153589');
-      sign(banner, 0, 8.225, 0.044, 5.716, 1.182, 'T E C H　 中科大', '#e8e8dd', '#153589');
+      // Official gym photos: wooden stage, red side curtains, blue projection screen.
+      const stage = group(g, 0, 0, -21.354);
+      box(stage, 0, 9.468, 0, 8.4, 4.2, 0.08, 0x2a2422);
+      box(stage, -3.15, 9.35, 0.08, 2.05, 3.7, 0.06, 0x8d1f28);
+      box(stage, 3.15, 9.35, 0.08, 2.05, 3.7, 0.06, 0x8d1f28);
+      box(stage, 0, 9.55, 0.10, 3.6, 2.15, 0.04, 0x1d4f9a);
+      box(stage, 0, 7.55, 0.06, 8.6, 0.18, 0.16, 0x8a8174);
     }
     blob(g, 0, s * 17.8, 5.3, 6.19, 0.74, 0.082);
     basket(g, 16.55 * s, s > 0 ? PI : 0);

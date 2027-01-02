@@ -236,7 +236,9 @@ export function makeWorld(maxUpperFloors = Infinity) {
     }
     for (const x of [-94, -81, -65, -46, -22, -3, 15, 34.45, 54, 77, 105, 123, 156])
       plant(x, -247.3, rand(6, 9.6));
-    for (const x of [57, 91, 112, 144.51]) plant(x, -142, rand(6.8, 9.3));
+    // Courts occupy z -144.1 to -131.1. Keep this row south of the baseline
+    // and clear of the 翰英樓 5104 doorway at z -148.79.
+    for (const x of [57, 91, 112, 144.51]) plant(x, -146.05, rand(6.8, 9.3));
     for (const x of [-32, -26, -19, -12, -5, 2, 9, 16, 23, 30]) plant(x, -138.9, rand(6.7, 8.9));
     // Low greenery behind the ball-stop screen. There is no second athletics field.
     for (let i = 0; i < 13; i++) {

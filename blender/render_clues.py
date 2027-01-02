@@ -16,13 +16,13 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
 OUT = os.path.join(ROOT, "docs", "renders")
 EXPORT_NAMES = ("Base", "Clue_A", "Clue_B", "Clue_C")
 HERO_LAYOUT = {
-    "Clue_A": (-2.15, 0.28, 0.0),
-    "Base": (0.05, -1.55, 0.0),
-    "Clue_B": (0.05, 0.48, 0.0),
-    "Clue_C": (2.35, 0.12, 0.0),
+    "Clue_A": (-4.85, 0.18, 0.0),
+    "Base": (0.15, -2.55, 0.0),
+    "Clue_B": (2.15, 0.72, 0.0),
+    "Clue_C": (6.55, 0.05, 0.0),
 }
 CLOSE_VIEW = {
-    "Clue_A": Vector((0.28, -1.0, 0.16)),
+    "Clue_A": Vector((0.18, -1.0, 0.22)),
     "Clue_B": Vector((0.30, -0.72, 0.70)),
     "Clue_C": Vector((0.46, -1.0, 0.10)),
     "Base": Vector((0.26, -1.0, 0.42)),
@@ -37,6 +37,21 @@ PREVIEW = os.environ.get("CLUE_RENDER_PREVIEW") == "1"
 ONLY = os.environ.get("CLUE_RENDER_ONLY", "").strip()
 
 
+def enable_cutout_materials():
+    for mat in bpy.data.materials:
+        if "Mark100" not in mat.name:
+            continue
+        mat.blend_method = "CLIP"
+        if hasattr(mat, "shadow_method"):
+            mat.shadow_method = "CLIP"
+        mat.alpha_threshold = 0.35
+        if mat.use_nodes:
+            bsdf = mat.node_tree.nodes.get("Principled BSDF")
+            tex = next((node for node in mat.node_tree.nodes if node.type == "TEX_IMAGE"), None)
+            if bsdf and tex:
+                mat.node_tree.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+
+
 def hide_default_scene():
     for name in ("Cube", "Light", "Camera"):
         obj = bpy.data.objects.get(name)
@@ -49,7 +64,7 @@ def setup_world():
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 40 if PREVIEW else 192
+    scene.cycles.samples = 24 if PREVIEW else 64
     scene.cycles.use_denoising = True
     scene.cycles.denoiser = "OPENIMAGEDENOISE"
     scene.cycles.max_bounces = 10
@@ -277,6 +292,7 @@ def render_view(path, names, margin=0.08, view_dir=None):
 def main():
     os.makedirs(OUT, exist_ok=True)
     hide_default_scene()
+    enable_cutout_materials()
     setup_world()
     add_studio()
     add_light("Key", (3.6, -5.0, 5.8), 920, 5.2, (1.0, 0.97, 0.92))

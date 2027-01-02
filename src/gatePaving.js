@@ -13,6 +13,7 @@ import {
   flat,
   blob,
   box,
+  cyl,
   group,
   panel,
   label,
@@ -109,9 +110,12 @@ function medallion() {
 }
 
 function crossingBoard(g, obstacle) {
-  // Stand at the front of the east hedge. The graphics change with events.
-  const x = 8.66,
-    z = -15.46;
+  // Keep the plaza board off the I ❤ NTCUST landmark. The 2019 photos show
+  // stone planters and hedges beside the letters, not this sign.
+  // 2019 and 2022 photos keep the landmark clear. The plaza board sits further
+  // into the garden, past the first mosaic bay.
+  const x = 9.4,
+    z = -36.8;
   const b = group(g, x, 0, z);
   for (const side of [-1, 1]) {
     box(b, side * 2.02, 1.05, 0, 0.07, 2.1, 0.067, 0x85877e);
@@ -125,9 +129,8 @@ function crossingBoard(g, obstacle) {
     0.049,
     4.19,
     1.395,
-    label('三民校區　花園廣場', '#f4f2e9', '#245082', 3, {
-      scale: 0.275,
-      sub: 'GARDEN PLAZA',
+    label('花園廣場', '#f4f2e9', '#245082', 3, {
+      scale: 0.34,
     })
   );
   box(b, 0, 0.78, 0.052, 4.19, 0.067, 0.01, 0x6cabb5);
@@ -143,6 +146,38 @@ export function gatePaving(g, obstacle) {
     // Keep the side roads open all the way to the west and east arcades.
     surface(-1.3, -12.2, 54.34, 5.52, 0.052, grey);
     surface(0, -5.67, 19.16, 7.54, 0.052, grey);
+    // 2019 landmark photos show irregular mosaic stone under the I ❤ NTCUST letters.
+    const mosaic = canvas(512, 512, (c, w, h) => {
+      c.fillStyle = '#b7b1a8';
+      c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 520; i++) {
+        const x = rand(0, w),
+          y = rand(0, h),
+          rw = rand(10, 28),
+          rh = rand(8, 22);
+        c.fillStyle = pick(['#cfc8be', '#b3aca3', '#d8d1c6', '#a79f96', '#c2bbb1']);
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + rw, y + rand(-3, 3));
+        c.lineTo(x + rw + rand(-4, 4), y + rh);
+        c.lineTo(x + rand(-3, 3), y + rh);
+        c.closePath();
+        c.fill();
+      }
+      grain(c, w, h, 28);
+    });
+    flat(g, 0.15, 0.060, -10.6, 12.4, 8.4, mapped(mosaic, 4.2, 2.8));
+    // 2019 landmark photos show stone planters and clipped shrubs on both sides.
+    for (const s of [-1, 1]) {
+      const px = 0.15 + s * 5.15;
+      cyl(g, px, 0.34, -11.55, 0.62, 0.68, 0.68, 0x9a958c, 16);
+      cyl(g, px, 0.70, -11.55, 0.66, 0.66, 0.08, 0x3f3c38, 16);
+      cyl(g, px, 0.08, -11.55, 0.70, 0.72, 0.16, 0x3f3c38, 16);
+      blob(g, px, -11.55, 0.52, 0.52, 0.46, 0x1d4328);
+      blob(g, px + 0.18, -11.42, 0.34, 0.32, 0.30, 0x24532e);
+      blob(g, px - 0.16, -11.68, 0.30, 0.28, 0.26, 0x173820);
+      obstacle(px, -11.55, 1.36, 1.36, 1.42);
+    }
     surface(0, -19.975, 8.68, 10.03, 0.056, red);
     for (const s of [-1, 1]) {
       flat(g, s * 4.29, 0.062, -19.975, 0.1, 10.03, 0x786255);

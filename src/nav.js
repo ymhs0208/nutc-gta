@@ -410,7 +410,6 @@ export function maps(mini, big) {
       rect(x, z, w, d, basket ? '#849776' : '#559876');
       rect(x, z, 0.217, d, '#ede1ce');
     }
-    for (const x of [76, 129]) rect(x, -137.6, 24, 13, '#4c8197');
     if (race && large) {
       c.beginPath();
       c.moveTo(0, roads.raceFront);

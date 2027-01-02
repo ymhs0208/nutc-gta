@@ -31,7 +31,7 @@ const ivory = 0xe1dcd0,
   dark = 0x403136,
   stone = 0xc8b3a3,
   bronze = 0x645850;
-const stoneTile = tile('#b69380', '#765e5270', 18, 28, 25);
+const stoneTile = tile('#8a5d4c', '#5a3c3278', 16, 24, 25);
 const plaque = mat(0x342124);
 // Street elevation. The recurved brackets project beyond the faces of the piers.
 function corbel(g, x, side, stone) {
@@ -318,15 +318,16 @@ function gateWings(g, obstacle) {
     } else {
       box(g, 16.11, 3.918, 0, 10.286, 0.546, 2.084, 0xd3ccc0);
       box(g, 16.11, 4.226, 0, 10.43, 0.118, 2.15, 0xe4e0d7);
-      box(g, 13.84, 1.839, 0.959, 3.79, 2.247, 0.23, 0xe6e1cf);
+      box(g, 13.84, 1.839, 0.959, 3.79, 2.247, 0.23, 0xf3efe6);
+      campusMark(g, 12.42, 1.92, 1.092, 0.62);
       panel(
         g,
-        13.84,
+        14.28,
         1.835,
         1.081,
-        3.652,
+        2.62,
         2.123,
-        label('N T C U S T', '#e9e8df', '#a82d39', 1.72, { scale: 0.254, sub: 'SINCE 1919' })
+        label('NTCUST 100th', '#fff8ee', '#c43b32', 1.72, { scale: 0.22, sub: 'ANNIVERSARY' })
       );
       for (const x of [12.02, 15.66]) box(g, x, 1.83, 1.092, 0.105, 2.217, 0.062, 0xb23434);
       box(g, 16.1, 1.831, -0.921, 6.82, 2.224, 0.163, 0x746d64);
@@ -1697,6 +1698,7 @@ export function building(g, def, obstacle) {
     if (!open) box(plane, 0, 0.235, 0.215, width, 0.45, 0.502, 0x8d7a6f);
   }
   if (gym) {
+    panel(b, 0, 4.35, d / 2 + 0.08, 6.4, 0.72, label('體育館', '#f4efe4', '#1e3d38', 8.8, { spaced: true }));
     for (let i = 0; i <= 11; i++) {
       const roof = cyl(
         b,
