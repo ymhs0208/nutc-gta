@@ -385,10 +385,14 @@ kbd:last-of-type {
   left: 50%;
   font-weight: 700;
   box-shadow: 0 3px 16px #00112333;
-  padding: 11px 23px;
+  padding: 11px 18px;
   background: #0c1727eb;
   border-radius: 8px;
   border-bottom: 2px solid var(--gold);
+  max-width: min(640px, calc(100vw - 28px));
+  line-height: 1.45;
+  text-align: center;
+  white-space: normal;
 }
 #toast.show {
   opacity: 1;
@@ -627,9 +631,9 @@ footer {
     width: 118px;
   }
   #toast {
-    font-size: 12px;
-    top: 31%;
-    white-space: nowrap;
+    font-size: 13px;
+    top: 18%;
+    padding: 10px 12px;
   }
   .guide {
     gap: 0 10px;
@@ -2487,4 +2491,245 @@ body:not(:has(#boot)) #keys > div { animation: settle 7s both; }
 @media(pointer:coarse), (max-width:700px){
   #vehicleAction { left:var(--pad); bottom:calc(var(--pad) + 136px); min-height:46px; padding:10px 13px; }
   #vehicleAction kbd { display:none; }
+}
+#startGuide {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+  background: #050d1cb8;
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+#startGuide section {
+  width: min(440px, 100%);
+  max-height: 100%;
+  margin: 0;
+  overflow: hidden;
+  padding: clamp(16px, 2.6vh, 26px) clamp(16px, 3.2vw, 28px) clamp(14px, 2.2vh, 22px);
+}
+#startGuide h1 {
+  margin-top: 4px;
+  font-size: clamp(22px, 5.2vw, 28px);
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+}
+#startGuide p {
+  margin: 8px 0 0;
+  color: #e7eef6;
+  font-size: clamp(14px, 3.5vw, 16px);
+  font-weight: 550;
+  line-height: 1.5;
+}
+#startGuide .main {
+  min-height: 48px;
+  margin-top: 14px;
+  font-size: 17px;
+  touch-action: manipulation;
+}
+#clueHud {
+  position: absolute;
+  right: var(--pad);
+  top: calc(var(--pad) + 58px);
+  width: min(300px, calc(100vw - 2 * var(--pad)));
+  padding: 12px 12px 10px;
+  border-radius: 16px;
+  background: #0b1627e0;
+  box-shadow: 0 8px 24px #04101c66;
+  pointer-events: auto;
+  text-shadow: none;
+  line-height: 1.45;
+}
+#clueHud.unlocked {
+  outline: 2px solid #7ad7c7;
+}
+#clueHud.justUnlocked {
+  animation: clueUnlock 1.2s ease;
+}
+#clueHud.solved {
+  outline-color: #ffce36;
+}
+@keyframes clueUnlock {
+  0% { transform: scale(0.96); box-shadow: 0 0 0 0 #7ad7c788; }
+  40% { transform: scale(1.03); box-shadow: 0 0 0 12px #7ad7c700; }
+  100% { transform: scale(1); }
+}
+.clueTop {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.clueTop small {
+  color: #9ad7ff;
+  font-weight: 700;
+}
+#clueHint {
+  margin: 8px 0;
+  color: #eef4fb;
+  font-size: 13px;
+  font-weight: 600;
+}
+.clueActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.clueActions button,
+#clueChoices button,
+#clueInspectClose {
+  min-width: 72px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #1b3148;
+  font-size: 14px;
+  touch-action: manipulation;
+}
+#clueReset {
+  background: #3a2430;
+}
+#clueQuiz {
+  margin-top: 10px;
+}
+#cluePrompt {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+#clueChoices {
+  display: grid;
+  gap: 6px;
+}
+#clueChoices button {
+  text-align: left;
+  background: #16324a;
+}
+#clueError {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--pad) + 18px);
+  transform: translateX(-50%);
+  width: min(520px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #5a1d24f2;
+  color: #fff;
+  font-weight: 700;
+  pointer-events: none;
+  text-align: center;
+  z-index: 4;
+}
+#clueInspect {
+  position: fixed;
+  inset: 0;
+  z-index: 36;
+  display: grid;
+  place-items: center;
+  background: #d7e4ee33;
+  padding: 16px;
+}
+.clueInspectCard {
+  width: min(980px, 94vw);
+  background: #f4f7faee;
+  color: #163044;
+  border-radius: 16px;
+  padding: 12px;
+  box-shadow: 0 18px 40px #04101833;
+}
+.clueInspectCard canvas {
+  width: 100%;
+  height: min(74vh, 740px);
+  display: block;
+  background: #e7eef3;
+  border-radius: 12px;
+  touch-action: none;
+}
+#clueQuizModal {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  background: #d7e4ee2e;
+  padding: 16px;
+}
+#clueQuizModal[hidden] {
+  display: none;
+}
+.clueQuizCard {
+  width: min(560px, 94vw);
+  background: #102033;
+  color: #eef4fb;
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 18px 40px #02080f88;
+}
+.clueQuizCard .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+#clueQuizModalPrompt {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+#clueQuizModalChoices {
+  display: grid;
+  gap: 8px;
+}
+#clueQuizModalChoices button,
+#clueQuizModalClose,
+#clueQuizOpen {
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #1b3148;
+  color: #f4f8fc;
+  font-size: 15px;
+  text-align: left;
+}
+#clueQuizModalFeedback {
+  margin: 12px 0 0;
+  color: #c9d7e6;
+  font-size: 13px;
+}
+.clueInspectCard .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  color: #163044;
+}
+.clueInspectCard p {
+  margin: 8px 0 0;
+  color: #3d5366;
+}
+@media (pointer: coarse), (max-width: 700px) {
+  #clueHud {
+    left: var(--pad);
+    right: auto;
+    top: auto;
+    bottom: calc(var(--pad) + 168px);
+    width: min(280px, calc(100vw - 2 * var(--pad)));
+  }
+  #clueHint,
+  #cluePrompt {
+    font-size: 12px;
+  }
+  #clueError {
+    top: calc(var(--pad) + 108px);
+    bottom: auto;
+    width: min(360px, calc(100vw - 2 * var(--pad)));
+  }
 }

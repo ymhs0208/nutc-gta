@@ -15,8 +15,10 @@ import {
   ring,
   beam,
   V,
+  blob,
 } from './kit.js';
 import { track, courts, northCourts, courtBoundary } from './layout.js';
+import { tree } from './scenery.js';
 
 function oval(c, x, z, r, length, color, width) {
   c.beginPath();
@@ -80,23 +82,55 @@ function net(g, x, z, w, h, yaw = 0) {
   box(b, 0, h, 0, w, 0.054, 0.038, 0xeee8d7);
   for (const s of [-1, 1]) cyl(b, (s * w) / 2, h / 2, 0, 0.046, 0.054, h + 0.08, 0x254447);
 }
-function ballCourt(g, x, z, type, w, d, shared = false) {
+function ballCourt(g, x, z, type, w, d, shared = false, skipWestHoop = false) {
+  // 5X02 basketball photo: outdoor grey stone tiles, yellow lines, dark hoop.
+  const basketPaint = shared && type;
   const tex = canvas(512, 320, (c, W, H) => {
     c.scale(W / w, H / d);
-    c.fillStyle = shared ? (type ? '#839378' : '#508965') : type ? '#436f84' : '#56896a';
+    // Volleyball stays green with white lines, matching the 5X01 photos.
+    // 5X02 basketball photo: large light-grey stone slabs, yellow lines, same slab under the key.
+    c.fillStyle = basketPaint ? '#b7b4aa' : shared ? (type ? '#839378' : '#508965') : type ? '#436f84' : '#56896a';
     c.fillRect(0, 0, w, d);
-    c.strokeStyle = '#fff3d1';
-    c.lineWidth = 0.095;
+    if (basketPaint) {
+      const tones = ['#c2bfb6', '#b4b1a8', '#cbc7bd', '#aaa79f', '#beb9b0'];
+      const slab = 1.15;
+      let row = 0;
+      for (let z0 = 0; z0 < d; z0 += slab, row++) {
+        let col = 0;
+        for (let x0 = 0; x0 < w; x0 += slab, col++) {
+          c.fillStyle = tones[(row * 3 + col) % tones.length];
+          c.fillRect(x0 + 0.015, z0 + 0.015, slab - 0.03, slab - 0.03);
+        }
+      }
+      c.strokeStyle = '#8f8c84';
+      c.lineWidth = 0.035;
+      for (let x = 0; x <= w + 0.01; x += slab) {
+        c.beginPath();
+        c.moveTo(x, 0);
+        c.lineTo(x, d);
+        c.stroke();
+      }
+      for (let z = 0; z <= d + 0.01; z += slab) {
+        c.beginPath();
+        c.moveTo(0, z);
+        c.lineTo(w, z);
+        c.stroke();
+      }
+    }
+    c.strokeStyle = basketPaint ? '#d2c15a' : '#fff3d1';
+    c.lineWidth = basketPaint ? 0.11 : 0.095;
     c.strokeRect(0.4, 0.4, w - 0.8, d - 0.8);
-    c.fillStyle = '#fff3d1';
+    c.fillStyle = basketPaint ? '#d2c15a' : '#fff3d1';
     c.fillRect(w / 2 - 0.04, 0.4, 0.08, d - 0.8);
     if (type) {
       c.beginPath();
       c.arc(w / 2, d / 2, 1.8, 0, TAU);
       c.stroke();
       for (const s of [0, 1]) {
-        c.fillStyle = shared ? '#778968' : '#b75f4d';
-        c.fillRect(s ? w - 5.68 : 0.4, d / 2 - 2.45, 5.28, 4.9);
+        if (!basketPaint) {
+          c.fillStyle = shared ? '#778968' : '#b75f4d';
+          c.fillRect(s ? w - 5.68 : 0.4, d / 2 - 2.45, 5.28, 4.9);
+        }
         c.strokeRect(s ? w - 5.68 : 0.4, d / 2 - 2.45, 5.28, 4.9);
         c.beginPath();
         c.arc(s ? w - 1.8 : 1.8, d / 2, 6.2, PI * (s ? 0.5 : -0.5), PI * (s ? 1.5 : 0.5));
@@ -114,9 +148,12 @@ function ballCourt(g, x, z, type, w, d, shared = false) {
   flat(g, x, 0.044, z, w, d, mat(0xffffff, { map: tex }));
   if (type)
     for (const sign of [-1, 1]) {
+      if (skipWestHoop && sign < 0) continue;
       const xx = x + sign * (w / 2 - 0.25);
-      box(g, xx, 1.7, z, 0.14, 3.4, 0.17, 0x396452);
-      box(g, xx - 0.61 * sign, 3.5, z, 1.29, 0.09, 0.09, 0x416151);
+      const pole = basketPaint ? 0x2c3130 : 0x396452;
+      const arm = basketPaint ? 0x343a38 : 0x416151;
+      box(g, xx, 1.7, z, 0.14, 3.4, 0.17, pole);
+      box(g, xx - 0.61 * sign, 3.5, z, 1.29, 0.09, 0.09, arm);
       box(g, xx - 1.25 * sign, 3.54, z, 0.094, 1.15, 1.85, 0xe9edd9);
       const hoopX = xx - 1.56 * sign;
       ring(g, hoopX, 3.1, z, 0.26, 0.04, 0xfa5b29, 20);
@@ -196,7 +233,8 @@ export function sport(g, obstacle) {
   // The courts behind Changming share a single apron with a boundary at the back.
   flat(g, -16.57, 0.038, -158.81, 45.71, 17.846, 0x897e6e);
   for (const { x, z, w, d, basket } of northCourts) {
-    ballCourt(g, x, z, basket, w, d, true);
+    // West hoop on the basketball court is the collectible Clue_C, facing the court.
+    ballCourt(g, x, z, basket, w, d, true, basket);
     if (!basket) obstacle(x, z, 0.117, d - 0.5, 2.42);
     else for (const s of [-1, 1]) obstacle(x + s * (w / 2 - 0.25), z, 0.14, 0.17, 3.42);
   }
@@ -211,8 +249,16 @@ export function sport(g, obstacle) {
       if (!j) obstacle(x, z - 0.571, 7.493, 1.949, 1.4);
     }
   }
-  ballCourt(g, 76, -137.6, true, 24, 13);
-  ballCourt(g, 129, -137.6, true, 24, 13);
+  // Admission map and accessibility plan: the outdoor basketball court sits
+  // between 昌明樓 and 翰英樓. Trees close the east edge toward 翰英樓.
+  for (const [x, z, h] of [
+    [11.6, -152.6, 7.2],
+    [12.2, -158.8, 7.8],
+    [11.8, -165.1, 7.0],
+  ]) {
+    tree(g, x, z, h);
+    obstacle(x, z, 0.7, 0.7, h);
+  }
   const { left, right, z: rear } = courtBoundary;
   // A low curb and netting separate the playing surface from the scenery beyond.
   function perimeter(x, z, w, a, height) {

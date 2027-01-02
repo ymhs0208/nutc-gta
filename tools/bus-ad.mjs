@@ -1,15 +1,11 @@
 // Generate the three local advertising textures and a full-size poster.
-// The game and GLB only load the finished artwork, never the source photograph.
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+// Illustrated campus artwork only: no photographs and no cutout portraits.
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { browser } from './browser.mjs';
-const portrait = 'data:image/png;base64,' + readFileSync('tools/art/bus-portrait.png').toString('base64');
 const b = await browser();
 try {
   const page = await b.newPage({ offline: true });
-  const artwork = await page.evaluate(async (url) => {
-    const person = new Image();
-    person.src = url;
-    await person.decode();
+  const artwork = await page.evaluate(async () => {
     const ink = '#091844',
       ivory = '#fffcef',
       sun = '#ffdf24',
@@ -21,18 +17,6 @@ try {
       c.height = h;
       return c.getContext('2d');
     };
-    // White keyline printed around the silhouette.
-    const silhouette = make(1310, 1310);
-    silhouette.drawImage(person, 28, 28);
-    silhouette.globalCompositeOperation = 'source-in';
-    silhouette.fillStyle = ivory;
-    silhouette.fillRect(0, 0, 1310, 1310);
-    const sticker = make(1310, 1310);
-    for (let i = 0; i < 32; i++) {
-      const a = (i * Math.PI) / 16;
-      sticker.drawImage(silhouette.canvas, Math.cos(a) * 12, Math.sin(a) * 12);
-    }
-    sticker.drawImage(person, 28, 28);
     function art(w, h, type) {
       const c = make(w * 2, h * 2);
       c.scale(2, 2);
@@ -145,18 +129,144 @@ try {
         }
         c.restore();
       }
-      function portrait(x, y, size) {
+      // Flat campus scene inside the yellow disc. No people and no photographs.
+      function illustrated() {
+        const curb = !poster && !long;
+        const left = Math.max(16, cx - rad + 28);
+        const right = Math.min(w - 20, cx + rad - 20, poster ? 740 : curb ? 400 : 470);
+        const ground = poster ? h * 0.66 : h * 0.74;
+        const bh = poster ? 220 : curb ? h * 0.38 : h * 0.42;
+        const bw = Math.min((right - left) * 0.78, bh * 2.55);
+        const bx = left + 8;
+        const by = ground - bh;
+        const u = bh / 28;
         c.save();
-        c.shadowColor = '#08103c9c';
-        c.shadowOffsetX = 12;
-        c.shadowOffsetY = 14;
-        c.drawImage(
-          sticker.canvas,
-          x - (size * 28) / 1254,
-          y - (size * 28) / 1254,
-          (size * 1310) / 1254,
-          (size * 1310) / 1254
-        );
+        c.beginPath();
+        c.arc(cx, cy, rad - 4, 0, PI * 2);
+        c.clip();
+        circle(cx + rad * 0.22, cy - rad * 0.55, u * 5.4, '#fff6c4');
+        circle(cx + rad * 0.22, cy - rad * 0.55, u * 3.2, sun);
+        function tower(x, tw, th, color) {
+          const top = ground - th;
+          c.fillStyle = color;
+          c.fillRect(x, top, tw, th);
+          c.fillStyle = ink;
+          c.fillRect(x - u * 0.35, top, tw + u * 0.7, u * 0.7);
+          const cols = tw > u * 16 ? 3 : 2;
+          const rows = Math.max(2, Math.round(th / (u * 7)));
+          for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+              c.globalAlpha = (row + col) % 2 ? 0.95 : 0.5;
+              c.fillStyle = (row + col) % 2 ? '#d8fffb' : aqua;
+              c.fillRect(
+                x + tw * (0.14 + (col * 0.72) / cols),
+                top + u * 1.8 + row * (th * 0.72 / rows),
+                tw * 0.16,
+                Math.min(u * 1.7, th * 0.16)
+              );
+            }
+          }
+          c.globalAlpha = 1;
+        }
+        const skyline = poster
+          ? [
+              [left + 20, 150, 390, '#123ea8'],
+              [left + 170, 120, 500, '#0b2d86'],
+              [left + 300, 180, 300, '#1a52d4'],
+              [left + 490, 130, 420, '#0e348f'],
+            ]
+          : [
+              [left + 4, u * 12, u * 20, '#123ea8'],
+              [left + u * 13, u * 9, u * 28, '#0b2d86'],
+              [left + u * 24, u * 14, u * 16, '#1a52d4'],
+            ];
+        for (const [x, tw, th, color] of skyline) tower(x, tw, th, color);
+        const gx = bx + bw * (poster ? 0.06 : 0.16);
+        const gateTop = by - u * (poster ? 8 : 2);
+        c.fillStyle = ivory;
+        c.fillRect(gx, gateTop, u * 1.5, ground - gateTop);
+        c.fillRect(gx + u * 10, gateTop, u * 1.5, ground - gateTop);
+        c.fillStyle = sun;
+        c.fillRect(gx - u * 0.8, gateTop, u * 13.1, u * 1.8);
+        c.fillStyle = ink;
+        c.fillRect(gx - u * 0.8, gateTop + u * 1.6, u * 13.1, u * 0.7);
+        function tree(x, s) {
+          c.fillStyle = '#0b5b3a';
+          c.fillRect(x - u * 0.55 * s, ground - u * 8 * s, u * 1.1 * s, u * 8 * s);
+          circle(x, ground - u * 10 * s, u * 4.4 * s, '#129a62');
+          circle(x - u * 2.6 * s, ground - u * 12 * s, u * 3.1 * s, '#1ec98a');
+          circle(x + u * 2.2 * s, ground - u * 8.6 * s, u * 2.6 * s, '#0c7a48');
+        }
+        tree(bx + u * 6, 0.85);
+        tree(bx + bw * 0.48, 0.7);
+        c.fillStyle = '#f3e2a2';
+        c.fillRect(left - 40, ground - u * 0.8, right - left + 80, u * 2.2);
+        c.fillStyle = '#10245c';
+        c.fillRect(left - 40, ground + u * 1.1, right - left + 80, u * 8);
+        c.fillStyle = aqua;
+        for (let x = left; x < right; x += u * 10) c.fillRect(x, ground + u * 4.4, u * 4.6, u * 0.7);
+        c.fillStyle = '#08143355';
+        c.beginPath();
+        c.ellipse(bx + bw * 0.52, ground + u * 1.6, bw * 0.42, u * 1.1, 0, 0, PI * 2);
+        c.fill();
+        c.beginPath();
+        const rr = u * 2.4;
+        c.moveTo(bx + rr, by);
+        c.lineTo(bx + bw - rr * 1.5, by);
+        c.quadraticCurveTo(bx + bw, by, bx + bw, by + rr * 1.4);
+        c.lineTo(bx + bw, by + bh - rr);
+        c.quadraticCurveTo(bx + bw, by + bh, bx + bw - rr, by + bh);
+        c.lineTo(bx + rr, by + bh);
+        c.quadraticCurveTo(bx, by + bh, bx, by + bh - rr);
+        c.lineTo(bx, by + rr);
+        c.quadraticCurveTo(bx, by, bx + rr, by);
+        c.closePath();
+        c.fillStyle = ivory;
+        c.fill();
+        c.lineWidth = Math.max(1.6, u * 0.45);
+        c.strokeStyle = ink;
+        c.lineJoin = 'round';
+        c.stroke();
+        c.fillStyle = '#d5e2f2';
+        c.fillRect(bx + u * 1.1, by + bh * 0.7, bw - u * 2.2, bh * 0.18);
+        c.fillStyle = '#10245c';
+        c.fillRect(bx + u * 2, by + u * 2.6, bw - u * 16, u * 8.4);
+        for (let i = 0; i < 4; i++) {
+          c.fillStyle = i % 2 ? '#bffaf4' : aqua;
+          c.fillRect(bx + u * (3.4 + i * 9.4), by + u * 3.5, u * 7, u * 6.4);
+        }
+        c.fillStyle = '#d7fffb';
+        c.fillRect(bx + bw - u * 13.2, by + u * 2.8, u * 7.2, bh - u * 6.4);
+        c.fillStyle = aqua;
+        c.fillRect(bx + bw - u * 9.8, by + u * 2.8, u * 0.55, bh - u * 6.4);
+        c.fillStyle = ink;
+        c.fillRect(bx + bw - u * 14.4, by + u * 0.9, u * 11, u * 2.1);
+        text('6', bx + bw - u * 8.8, by + u * 2, u * 1.8, sun, 'Arial', 900, 'center');
+        for (const wx of [bx + u * 8, bx + bw - u * 14]) {
+          circle(wx, by + bh - u * 0.4, u * 4.3, ink);
+          circle(wx, by + bh - u * 0.4, u * 2.5, '#dfe7f1');
+          circle(wx, by + bh - u * 0.4, u * 1.05, sun);
+        }
+        circle(bx + bw - u * 1.3, by + bh * 0.6, u * 1.15, sun);
+        circle(bx + u * 1.4, by + bh * 0.56, u * 1, '#ff5a4a');
+        circle(bx + bw * 0.42, by + bh * 0.78, u * 3.3, ink);
+        circle(bx + bw * 0.42, by + bh * 0.78, u * 2.55, sun);
+        text('6', bx + bw * 0.42, by + bh * 0.78 + u * 0.25, u * 3.8, ink, 'Arial', 900, 'center');
+        if (!poster) {
+          for (let i = 0; i < 3; i++) {
+            const x0 = bx + bw + u * (1.6 + i * 3.6);
+            const y0 = by + bh * 0.42;
+            poly(
+              [
+                [x0, y0 - u * 1.5],
+                [x0 + u * 3.4, y0],
+                [x0, y0 + u * 1.5],
+                [x0 + u * 1, y0],
+              ],
+              i === 1 ? ivory : aqua
+            );
+          }
+        }
         c.restore();
       }
       function brand(x, y, s) {
@@ -221,7 +331,7 @@ try {
       bg.addColorStop(1, '#1555ef');
       c.fillStyle = bg;
       c.fillRect(0, 0, w, h);
-      // Halftone, rushing lines, and a warm circle behind the portrait.
+      // Halftone, rushing lines, and a warm circle behind the campus illustration.
       const cx = poster ? 306 : 166,
         cy = h * 0.48,
         rad = poster ? 560 : 292;
@@ -291,7 +401,7 @@ try {
         burst(912, 46, 26, aqua);
         burst(1786, 345, 76, ivory);
         burst(1844, 255, 33, sun);
-        portrait(-83, 46, 1030);
+        illustrated();
         headline('同學，', 819, 334, 641, 273, -0.095);
         headline('這班啦！', 979, 640, 884, 269, -0.088);
         badge(840, 902, 128);
@@ -327,7 +437,7 @@ try {
           text('臺中科大', 2392, 215, 88, ivory, font, 900, 'center', 2);
           text('SANMIN    /    TAICHUNG', 2390, 309, 29, aqua, 'Arial', 800, 'center');
         }
-        portrait(-16, 12, 544);
+        illustrated();
         burst(350, 68, 49, ivory);
         burst(420, 103, 22, sun);
         const total = long ? 1284 : 1090;
@@ -375,7 +485,7 @@ try {
       result[type + 'Full'] = raw.toDataURL('image/png').split(',')[1];
     }
     return result;
-  }, portrait);
+  });
   mkdirSync('src/bus-ad', { recursive: true });
   for (const type of ['rear', 'street', 'curb']) {
     writeFileSync('src/bus-ad/' + type + '.jpg', Buffer.from(artwork[type], 'base64'));

@@ -134,24 +134,12 @@ function magazines(g, block, x, z, heading) {
   block(x, z, 1.014, 3.228, 1.694);
 }
 function libraryEntry(g, block, b) {
-  // Translucent glazing behind the white grilles, orange left jamb and display at right.
-  const white = 0xece9e2;
-  box(b, 2.989, 3.377, 0.606, 1.687, 0.962, 0.208, 0x242629);
-  tag(b, 2.989, 3.515, 0.723, 1.49, 0.431, 'NUTC  LIBRARY', '#1c3d53', '#fff4d6');
-  tag(b, 2.989, 3.169, 0.725, 1.49, 0.236, '閱 讀　・　展 覽', '#ebc161', '#223449');
+  // Translucent glazing behind the white grilles. The orange 圖書館 LIBRARY
+  // header and glass doors are the collectible Clue_B portal.
   for (const side of [-1, 1]) {
-    const x = side * 1.326;
-    box(b, x, 1.135, -1.343, 0.102, 0.369, 1.199, 0xa6b7b1);
-    box(b, x, 1.339, -1.332, 0.139, 0.063, 1.223, 0xb4c7c4);
-    box(b, x, 1.384, -0.935, 0.141, 0.043, 0.361, 0x343e3d);
-    box(b, x, 1.407, -0.871, 0.084, 0.013, 0.046, 0x34cc87);
     box(b, side * 2.735, 0.138, 0.451, 2.429, 0.154, 0.118, 0x6a6e69);
-    tag(b, side * 1.676, 1.651, 0.426, 0.31, 0.389, side > 0 ? '出' : '入', '#f5f0df', '#335451');
   }
-  box(b, -3.692, 1.542, 0.493, 0.466, 3.031, 0.251, 0xdc7127);
-  box(b, 0, 2.992, 0.413, 7.902, 0.093, 0.092, white);
-  flat(b, 0, 0.09, -0.144, 2.981, 0.412, 0x929993);
-  for (const x of [-1.25, 1.25]) box(b, x, 2.914, 0.372, 0.371, 0.094, 0.109, 0x6c6f6c);
+  // Leave the collectible orange 圖書館 LIBRARY header unobstructed.
   const panelFloor = withSeed(143, () =>
     canvas(512, 512, (c, w, h) => {
       c.fillStyle = '#f3eddf';
@@ -175,6 +163,39 @@ function libraryEntry(g, block, b) {
   reflection.emissive.setHex(0x3b3427);
   reflection.emissiveMap = reflection.map;
   flat(g, 8.691, 0.068, 10.603, 26.6, 34.188, reflection);
+  // The 2013 Commons entrance photo shows darker polished stone. Later official
+  // photos are lighter; the entrance floor follows the Commons reference used for comparison.
+  const lobbyStone = mapped(
+    canvas(512, 512, (c, w, h) => {
+      // 2013 Commons entrance photo: darker polished grey-brown stone with visible joints.
+      c.fillStyle = '#6f6a64';
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#58534e';
+      c.lineWidth = 2;
+      for (let i = 0; i <= 8; i++) {
+        c.beginPath();
+        c.moveTo(i * 64, 0);
+        c.lineTo(i * 64, h);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(0, i * 64);
+        c.lineTo(w, i * 64);
+        c.stroke();
+      }
+      for (let i = 0; i < 8; i++)
+        for (let j = 0; j < 8; j++) {
+          c.fillStyle = (i + j) % 2 ? '#7a756e' : '#66615b';
+          c.fillRect(i * 64 + 2, j * 64 + 2, 60, 60);
+        }
+      grain(c, w, h, 8);
+    }),
+    1.2,
+    1.2
+  );
+  lobbyStone.roughness = 0.28;
+  lobbyStone.metalness = 0.04;
+  flat(g, 1.6, 0.078, 17.6, 16.8, 14.6, lobbyStone);
+  flat(g, -2.4, 0.080, 17.6, 9.4, 12.2, lobbyStone);
   const light = new T.MeshBasicMaterial({ color: 0xfffef9 });
   for (let i = 0; i < 8; i++)
     for (let j = 0; j < 10; j++) {
@@ -237,33 +258,55 @@ function groundFloor(g, block, solid) {
     solid(8.78, s * 27.83, 27.44, 0.33);
   }
   concourse(g, block, tag);
+  // 2013 Commons entrance photo: dark polished stone continues in front of the doors.
+  const entranceStone = mapped(
+    canvas(512, 512, (c, w, h) => {
+      c.fillStyle = '#6a6560';
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#534e49';
+      c.lineWidth = 2;
+      for (let i = 0; i <= 8; i++) {
+        c.beginPath();
+        c.moveTo(i * 64, 0);
+        c.lineTo(i * 64, h);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(0, i * 64);
+        c.lineTo(w, i * 64);
+        c.stroke();
+      }
+      for (let i = 0; i < 8; i++)
+        for (let j = 0; j < 8; j++) {
+          c.fillStyle = (i + j) % 2 ? '#746f68' : '#615c56';
+          c.fillRect(i * 64 + 2, j * 64 + 2, 60, 60);
+        }
+      grain(c, w, h, 8);
+    }),
+    1.2,
+    1.2
+  );
+  entranceStone.roughness = 0.22;
+  entranceStone.metalness = 0.06;
+  flat(g, -8.35, 0.074, 17.6, 11.4, 13.6, entranceStone);
   solid(-4.81, -6.68, 0.304, 42.64);
   solid(-4.81, 24.28, 0.304, 7.44);
   const b = group(g, -4.813, 0, 17.6, -PI / 2);
-  const glass = mat(0x95c2bc, { transparent: true, opacity: 0.245, depthWrite: false });
   libraryEntry(g, block, b);
+  // The collectible Clue_B portal replaces the glass doors and orange header.
+  // Keep the turnstiles, side walls and collision so the lobby still works.
   for (const s of [-1, 1]) {
-    box(b, 3.001 * s, 1.57, 0.199, 1.85, 3.14, 0.096, glass);
-    box(b, 1.752 * s, 1.482, 0.317, 0.61, 2.964, 0.063, glass);
-    box(b, s * 1.441, 1.503, 0.392, 0.081, 3.012, 0.098, 0xecece6);
-    for (const y of [0.21, 0.842, 1.389, 1.971, 2.451, 2.884])
-      box(b, 2.695 * s, y, 0.395, 2.543, 0.07, 0.09, 0xf0eee6);
     box(b, s * 1.79, 1.167, 0.459, 0.636, 0.079, 0.101, 0x383534);
+    // Local +Z faces the concourse. The 2013 photo shows the cabinets behind the glass.
+    box(b, s * 1.15, 0.52, -1.22, 0.42, 1.04, 0.72, 0x4a4744);
+    box(b, s * 1.15, 1.08, -1.22, 0.46, 0.06, 0.76, 0xc5c2ba);
+    for (const arm of [-1, 0, 1])
+      box(b, s * 1.15, 0.92, -1.22 + arm * 0.16, 0.62, 0.035, 0.035, 0xb7b4ac);
     block(-4.814, 17.6 + s * 1.744, 0.604, 0.666);
-    box(b, 4.563 * s, 1.912, 0.293, 1.03, 3.818, 0.683, 0xa49d90);
+    box(b, 4.563 * s, 1.912, 0.293, 1.03, 3.818, 0.683, 0x8e8a84);
     for (const y of [0.281, 2.662]) box(b, 4.563 * s, y, 0.647, 1.036, 0.137, 0.059, 0x5d5146);
-
     block(-4.83, 17.6 + 3.001 * s, 0.46, 1.881);
-    for (let j = 0; j < 3; j++) box(b, s * (2.075 + j * 0.92), 1.562, 0.337, 0.104, 3.12, 0.104, 0xeaebe5);
-
-    box(b, 2.04 * s, 1.536, 0.514, 0.125, 2.94, 0.132, 0xe8e7de);
-    box(b, 1.33 * s, 1.31, -1.331, 0.085, 0.067, 1.21, 0x4a4741);
-    box(b, 1.33 * s, 1.12, -1.851, 0.125, 0.531, 0.15, 0x44413a);
-    box(b, s * 1.325, 0.469, -1.314, 0.131, 0.938, 1.188, 0x93b0b7);
     block(-3.499, 17.6 + s * 1.325, 0.999, 0.124, 1.05);
   }
-  box(b, -0.967, 3.379, 0.25, 5.973, 0.748, 0.53, 0xe2853c);
-  tag(b, -0.674, 3.39, 0.537, 4.83, 0.643, '圖　書　館　 LIBRARY', '#e2853c', '#2b2524');
   tag(b, 0, 3.39, -0.045, 4.47, 0.51, '出 口　EXIT', '#355b59', '#ffffff', PI);
   tag(g, -5.067, 2.43, 5, 4.052, 0.644, '展示區　 EXHIBITION', '#7a523d', '#fcf5e7', -PI / 2);
   libraryLift(g, block, 1);

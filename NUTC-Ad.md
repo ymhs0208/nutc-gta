@@ -2,7 +2,7 @@
 
 [旋轉 Model T 看廣告](NUTC-Ad.html) · [開啟校園遊戲](NUTC-Bus.html) · [車身模型](NUTC-ModelT.glb)
 
-照片裡的同學往右一指，剛好能把目光帶到他喊的那句「這班啦！」。藍黃網點和白邊借用了漫畫的表現手法。車尾用兩行大字，加上遊戲的三個站名。兩側改成一行，讓人能在公車經過時讀完。
+圓形裡是校園建築、校門、行道樹，和一輛往右開的插畫公車，把目光帶到「同學，這班啦！」。藍黃網點借用漫畫的表現手法。全程沒有真人照片。車尾用兩行大字，加上遊戲的三個站名。兩側改成一行，讓人能在公車經過時讀完。
 
 ## 看看廣告裝上車的效果
 
@@ -20,12 +20,6 @@
 
 ## 素材和製作方式
 
-使用委託人提供的照片。內建 ImageGen 將前景人物去背，補全原先被畫面裁去的指尖。人物細節可能與照片略有差異。廣告沒有使用背景同學或教室，也沒有附上原始照片。標語、站點圖案、色塊及文字均以程式排版。
+三款版面都用程式繪製。色塊、網點、站名、路線和插畫公車在同一個腳本裡完成，不使用照片，也沒有真人肖像。
 
-完整專案中的去背圖存放在 `tools/art/bus-portrait.png`。以 `node tools/bus-ad.mjs` 產生三張 PNG 和遊戲貼圖，執行 `npm run build` 建置離線預覽及遊戲。使用 `node tools/export.mjs --bus` 匯出包含貼圖的 GLB。可用 `node tools/check-ad.mjs` 檢查離線預覽。
-
-### ImageGen 去背提示詞
-
-```text
-Use case: background-extraction, identity-preserve. Image 1 is the edit target. Produce a clean photographic cutout on a genuinely transparent background for the game's bus advertising texture. Remove only the surroundings of the foreground person in black pointing towards the right of the image. Keep the original photograph of the foreground subject exactly recognizable: same full hair and fringe, glasses, facial shape, expression, visible teeth, skin tone, natural skin texture, black T-shirt with small colorful cube design, watch, elbow and outstretched pointing arm. Preserve the precise pose and eye direction. Frame from the crown of the head to the waist, square image, no lower body required. Leave the complete silhouette of the pointing hand visible by naturally completing the tiny cropped end of the extended index finger on the right side. Remove the second person, classroom, tables, walls, curtains and devices. No other people or objects. Do not retouch, exaggerate, beautify or stylize the subject. No graphic border, drop shadow, typography, background or poster; the only opaque pixels are the foreground person's head, torso and arm.
-```
+以 `node tools/bus-ad.mjs` 產生三張 PNG 和遊戲貼圖，執行 `npm run build` 建置離線預覽及遊戲。使用 `node tools/export.mjs --bus` 匯出包含貼圖的 GLB。可用 `node tools/check-ad.mjs` 檢查離線預覽。

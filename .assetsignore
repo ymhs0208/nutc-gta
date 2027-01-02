@@ -1,0 +1,10 @@
+# Not part of the public site.
+node_modules
+.git
+.wrangler
+.preview
+.rebuild
+
+# Workers static assets cannot exceed 25 MiB per file.
+NUTC-EntryWalk.mp4
+NUTC-Yucai.mp4

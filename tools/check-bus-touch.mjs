@@ -40,6 +40,8 @@ try {
   };
   await p.goto(file('NUTC-Bus.html'), { waitUntil: 'commit' });
   await p.waitForSelector('#boot', { state: 'detached' });
+  await p.locator('#startPlay').tap();
+  await p.locator('#startGuide').waitFor({ state: 'hidden' });
   assert.equal(await p.locator('#modal').isVisible(), false);
   assert.equal(await p.locator('#busHud').isVisible(), false);
   await p.locator('#activities').tap();

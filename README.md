@@ -1,12 +1,63 @@
 # NUTC DRIVE｜臺中科大三民校區
 
-下載 [index.html](index.html) 後，用支援 WebGL 2 的瀏覽器開啟即可遊玩。遊戲、原創角色、校舍、載具和音效都包在同一個檔案，無須連網或登入。若在 GitHub 看到原始碼，請點檔案右上角的下載按鈕，或選 Code → Download ZIP，完整解壓縮再開啟。
+這是智慧人機互動設計 W17／W18 期末作品：在三民校區開車或步行，先收集自製 Blender 線索模型，再完成依線索內容改變的辨識題。原本的校園駕駛、步行與公車玩法都還在。
+
+## W17／W18 怎麼開始
+
+線索模型必須用本機伺服器載入，不要用 `file://` 直接開 HTML。
+
+```sh
+python -m http.server 8000
+```
+
+瀏覽器開啟 http://localhost:8000 。載入完成後會看到任務說明。
+
+- **第 1 段**　找出三件不同線索：正門內 I ❤ NTCUST 地標字（Clue_A）、中商大樓一樓圖書館橘色入口（Clue_B）、昌明樓與翰英樓之間的室外籃球架（Clue_C）。靠近或點選即可收集。參考來源見 `docs/references/SOURCES.md`。
+- **規則 1**　只有不同線索才累計。0 或 1 件尚未解鎖；滿 2 件解鎖第 2 段。再撿同一件或撿到第 3 件，仍保持解鎖，不會重複累計。
+- **第 2 段**　辨識題會依你找到的線索組合出題，所以第 1 段結果會影響第 2 段。
+- **規則 2**　解鎖後首次答對加 10 分；答錯或再次答對都加 0 分。
+- **重設**　按「重設任務」後線索回到 0、分數回到 0，題目重新鎖定。
+- **操作**　桌機用 WASD 移動、F 上下車、拖曳轉頭、滾輪縮放、點線索收集。手機用左下搖桿與觸控鈕。左側任務卡可導航到最近線索、旋轉查看模型。
+- **載入失敗**　若 `assets/model.glb` 讀不到，畫面會顯示原因。
+
+重新產生模型：
+
+```sh
+blender --background --python blender/build_clues.py
+```
+
+這會寫入 `model.blend` 與 `assets/model.glb`。棚拍圖用 `blender --background model.blend --python blender/render_clues.py`，輸出在 `docs/renders/`。開發者自測：`npm run test:clues`。打包繳交 ZIP：`npm run zip`。
+
+## 專案結構
+
+| 路徑 | 用途 |
+| --- | --- |
+| `model.blend` | Blender 原始製作檔 |
+| `assets/model.glb` | 網頁載入的線索模型 |
+| `blender/build_clues.py` | 建立 Base、Clue_A、Clue_B、Clue_C 的 bpy 腳本 |
+| `blender/bake_labels.py` | 烘焙匾額、封面、石材、木材與籃球貼圖 |
+| `blender/render_clues.py` | 棚拍 hero 與各線索特寫 |
+| `docs/renders/` | 線索模型棚拍圖 |
+| `index.html` | 建置後的遊戲頁 |
+| `main.js` | 線索規則與模型載入的原始碼入口 |
+| `src/clues.js` | 兩段互動、GLTFLoader、計分與重設 |
+| `src/game.js` | 校園駕駛遊戲主程式 |
+
+## 素材授權與 AI 協助
+
+- Three.js 0.187.0：MIT License，授權全文附在 `index.html` 末端。
+- 校園場景、角色、載具、音效與介面為本專案原創或程式產生。公車廣告為程式繪製插畫，沒有真人照片。
+- 線索模型 Base、Clue_A、Clue_B、Clue_C 由本專案的 Blender 腳本產生，不是第三方素材。
+- 校名、建築位置與道路關係參考公開校園資訊，尺寸與室內配置仍有推估。
+- 程式、Blender 腳本與說明文字有 AI 協助撰寫與除錯。同儕試玩與課堂報告中的實測紀錄需由作者本人完成，本 repo 不捏造試玩結果。
+
+原本也可以下載 [index.html](index.html) 遊玩校園本身；但 W17／W18 的 GLB 線索必須走上面的本機伺服器。遊戲、原創角色、校舍、載具和音效都包在同一個檔案，無須登入。若在 GitHub 看到原始碼，請點檔案右上角的下載按鈕，或選 Code → Download ZIP，完整解壓縮再開啟。
 
 ## 直接從三民路正門開始
 
 [開啟遊戲](index.html) · [電腦畫面](NUTC-Play.jpg) · [走進花園廣場](NUTC-Play-Garden.jpg) · [手機直向](NUTC-Play-Mobile.jpg)
 
-開檔後角色站在校門前的人行道。按 **W** 或往上推左下的搖桿，直接往花園走，拖曳畫面轉頭。想開車，按 **F** 或點「上車」。在門口靠近穿橘色衣服的小澄，按 **Q** 或點互動提示就能跟他說話。
+載入完成後會先出現開始說明。你扮演中科大學生，這一輪可以完成小澄「球隊補給」配送、五球挑戰或校園巡禮。按「開始體驗」、Enter 或空白鍵進入。桌機用 **W A S D** 移動、**F** 上下車；手機用左下虛擬搖桿與觸控鈕。角色站在校門前的人行道，拖曳畫面可轉頭。想開車，按 **F** 或點「上車」。行駛中無法直接下車，要先按住 **S** 或空白鍵（手機按「煞車」）停穩。在門口靠近穿橘色衣服的小澄，按 **Q** 或點互動提示就能跟他說話。
 
 - **自己走**　按 **M** 或點小地圖，在「步行導航到…」選人物、長椅、球場、超商或站牌。角色留在原地，跟著小地圖上的黃線走。想離開導航，可從地圖清除。選「快速前往」才會直接移動到新位置。
 - **校園巡禮**　從地圖開始，途中可暫停並保留已走完的站數。遊戲重開後可在地圖繼續。已接的飲料配送可點左側提示繼續導航。
@@ -30,7 +81,7 @@
 
 ## 同學，這班啦！｜Model T 車身廣告
 
-[打開 3D 車身預覽](NUTC-Ad.html) · [遊戲中的車尾](NUTC-Ad-Game.jpg) · [設計稿、素材及製作說明](NUTC-Ad.md)
+[打開 3D 車身預覽](NUTC-Ad.html) · [車尾廣告](NUTC-Ad-Game.jpg) · [設計稿、素材及製作說明](NUTC-Ad.md)
 
 選擇整車、車尾、左側、車門側或車內，拖曳旋轉、縮放，或按「查看平面稿」看三種版面。遊戲裡兩個方向的 Model T 都已換上廣告。行駛中按兩次 C 可以從車外看廣告。
 
@@ -153,6 +204,7 @@
 npm ci
 npm run build
 npm test
+npm run test:clues
 node tools/check-launch.mjs
 node tools/check-character.mjs
 node tools/check-stride.mjs
@@ -179,4 +231,4 @@ node tools/check-activities.mjs
 
 `node tools/check-bus-touch.mjs` 會在離線瀏覽器中以手機直向和觸控操作跑完一次乘車，直接載入 `npm run build` 產出的遊戲。
 
-`npm test` 建立測試頁，其他走測會使用它。修改載具外形後，先執行 `node tools/showroom.mjs` 重拍車庫圖卡，再建置。重建校園 GLB 用 `npm run model`，重建公車 GLB 用 `node tools/export.mjs --bus`。匯出工具會重新載入並驗證模型，遊戲本身不需讀取 GLB。
+`npm test` 建立測試頁，其他走測會使用它。`npm run test:clues` 用本機伺服器核對線索規則：0／1 件鎖定、2 件解鎖、重複與第 3 件不重複累計、答錯 0 分、首次答對 +10、重複答對不加分、重設，以及 GLB 載入失敗提示。這些是開發自測，不是同儕試玩紀錄。修改載具外形後，先執行 `node tools/showroom.mjs` 重拍車庫圖卡，再建置。重建校園 GLB 用 `npm run model`，重建公車 GLB 用 `node tools/export.mjs --bus`，重建 W17 線索模型用 `npm run clues`。校園本體仍以程式建模；線索任務會另外用 GLTFLoader 讀取 `assets/model.glb`。
